@@ -23,6 +23,15 @@ public static class Dwmapi
     [DllImport("dwmapi.dll")]
     public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
+    public const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+
+    [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")]
+    private static extern int DwmGetWindowAttributeRect(IntPtr hwnd, int attr, out RECT value, int size);
+
+    /// <summary>Retângulo visível da janela (sem as bordas invisíveis de redimensionar do Windows 10/11).</summary>
+    public static bool TryGetVisibleBounds(IntPtr hwnd, out RECT rect) =>
+        DwmGetWindowAttributeRect(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out rect, Marshal.SizeOf<RECT>()) == 0;
+
     [DllImport("dwmapi.dll")]
     public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref uint value, int size);
 

@@ -30,6 +30,17 @@ Atualizado em 2026-12-13 (rodada 2: interface macOS, substituir a barra, iniciar
   GC não concorrente, TieredPGO, só recursos pt-BR/en.
 - 91 testes xUnit passando.
 
+### Rodada 2b (pedido: "sem a divisão do Windows" e Launchpad só com apps instalados)
+- Settings v3: `ReserveScreenSpace=false`, `AutoHide=true` (migração de v2). Área de trabalho = tela inteira.
+- Ocultar automático (`DockWindow.AutoHide.cs` + `DockOverlap` no Core): a cada 120 ms checa se a janela
+  da frente (retângulo visível do DWM) cobre o painel; desce em 0,18 s após 350 ms; borda de baixo traz
+  de volta. Toggle na bandeja.
+- Launchpad: filtro de apps instalados (sem ::{CLSID}, .msc, cmd/python/node, ferramentas da pasta do
+  Windows exceto Gerenciador de Tarefas, atualizadores, atalhos com alvo inexistente). 156 → 111 itens.
+  Fundo com papel de parede desfocado (SPI_GETDESKWALLPAPER, 640 px, BlurEffect 48).
+- Verificado: work area 0,0,1920,1080; janela maximizada de teste escondeu o Dock e ele voltou ao fechar
+  (prints); `--teste-launchpad` mostra a grade com fundo desfocado; 108 testes passando.
+
 ## Verificado na máquina do Gabs (2026-12-13)
 
 - Build Release sem avisos; `dotnet test`: 91/91.
@@ -55,7 +66,6 @@ cheia, fixar pelo menu Iniciar, arrastar com o Launchpad entre fixados, início 
 ## Falta
 
 - Barra de menu em `src/MacDock.App/MenuBar/`.
-- Ocultar automaticamente (`AutoHide`).
 - Tela de Configurações.
 - Fixados da Store que não são .lnk (registro Taskband) não são importados nem sincronizados.
 - Ordem real dos fixados importados (blob `Taskband\Favorites`).

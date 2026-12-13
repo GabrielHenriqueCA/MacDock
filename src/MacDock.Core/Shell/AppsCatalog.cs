@@ -30,12 +30,29 @@ public static class AppsCatalog
     private static readonly string[] HiddenWords =
     {
         "uninstall", "desinstalar", "unins", "readme", "leia-me", "help", "ajuda", "documentation", "documentação",
+        "update", "atualiza", "module docs", "pydoc", "command prompt", "bug report",
     };
 
-    private static readonly string[] HiddenExtensions = { ".url", ".chm", ".txt", ".pdf", ".htm", ".html", ".rtf", ".ini" };
+    private static readonly string[] HiddenExtensions = { ".url", ".chm", ".txt", ".pdf", ".htm", ".html", ".rtf", ".ini", ".msc" };
 
-    /// <summary>Filtra desinstaladores, documentos e links da web, como o Launchpad mostra só apps.</summary>
-    public static bool IsLaunchable(AppEntry e)
+    /// <summary>Executáveis de console ou de configuração que não são "apps" para o usuário.</summary>
+    private static readonly HashSet<string> HiddenExeNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "python.exe", "node.exe", "cmd.exe", "setlang.exe", "updater.exe",
+    };
+
+    /// <summary>Ferramentas do Windows (pasta do sistema) que continuam no Launchpad.</summary>
+    private static readonly HashSet<string> AllowedSystemExeNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "taskmgr.exe",
+    };
+
+    /// <summary>
+    /// Mostra só apps instalados, como o Launchpad do macOS: tira desinstaladores, documentos, links da
+    /// web, consoles (cmd, python, node), atalhos de pastas do shell (Executar, Painel de Controle) e
+    /// ferramentas administrativas da pasta do Windows. Apps da Store e jogos (steam://) ficam.
+    /// </summary>
+    public static bool IsLaunchable(AppEntry e, string? windowsDir = null)
     {
         if (string.IsNullOrWhiteSpace(e.Name) || string.IsNullOrWhiteSpace(e.ParsingName)) return false;
         string name = e.Name.ToLowerInvariant();
@@ -43,13 +60,32 @@ public static class AppsCatalog
         if (e.ParsingName.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return false;
 
         string? target = e.TargetPath ?? (e.ParsingName.Contains('\\') ? e.ParsingName : null);
-        if (target != null)
-        {
-            string file = Path.GetFileName(target).ToLowerInvariant();
-            if (file.StartsWith("unins")) return false;
-            if (HiddenExtensions.Any(x => file.EndsWith(x))) return false;
-        }
+        if (target == null) return true; // app da Store / empacotado: instalado por definição
+        if (target.StartsWith("::", StringComparison.Ordinal)) return false; // pasta virtual do shell
+        if (target.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return false;
+
+        string file = Path.GetFileName(target).ToLowerInvariant();
+        if (file.StartsWith("unins")) return false;
+        if (HiddenExtensions.Any(x => file.EndsWith(x))) return false;
+        if (HiddenExeNames.Contains(file)) return false;
+
+        windowsDir ??= Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        if (!string.IsNullOrEmpty(windowsDir) && IsUnder(target, windowsDir) && !AllowedSystemExeNames.Contains(file)) return false;
         return true;
+    }
+
+    /// <summary>O alvo ainda existe no disco? Atalhos órfãos (app já desinstalado) saem da lista.</summary>
+    public static bool IsInstalled(AppEntry e, Func<string, bool>? fileExists = null)
+    {
+        string? target = e.TargetPath;
+        if (target == null || target.Length < 3 || target[1] != ':' || target[2] != '\\') return true; // Store, steam://, ::{CLSID}
+        return (fileExists ?? File.Exists)(target);
+    }
+
+    private static bool IsUnder(string path, string folder)
+    {
+        string f = folder.TrimEnd('\\') + "\\";
+        return path.StartsWith(f, StringComparison.OrdinalIgnoreCase);
     }
 
     public static List<AppEntry> Sort(IEnumerable<AppEntry> apps)
@@ -81,7 +117,7 @@ public static class AppsCatalog
                 try
                 {
                     var entry = Read(item);
-                    if (entry != null && IsLaunchable(entry)) result.Add(entry);
+                    if (entry != null && IsLaunchable(entry) && IsInstalled(entry)) result.Add(entry);
                 }
                 catch (COMException)
                 {

@@ -62,7 +62,9 @@ docs/ai/STATE.md           estado atual e pendências
 - **Ícones uniformes:** todo ícone vira um squircle do mesmo tamanho. Ícones que já são um bloco
   quadrado (ex.: Peba) são recortados no formato; os demais são desenhados sobre uma placa
   arredondada, com sombra leve.
-- **Launchpad:** grade em tela cheia com todos os apps do `shell:AppsFolder`, páginas de 7x5, busca
+- **Launchpad:** grade em tela cheia sobre o papel de parede desfocado, só com apps instalados
+  (Store, programas e jogos; sem desinstaladores, consoles, .msc, ferramentas da pasta do Windows
+  nem atalhos órfãos), recarregada a cada abertura, páginas de 7x5, busca
   digitando, roda do mouse ou setas para trocar de página, Enter abre o primeiro resultado, Esc ou
   clique no fundo fecha. Botão direito: Manter no Dock.
 - **Várias janelas:** clicar num app com 2 ou mais janelas abre um seletor com miniaturas ao vivo
@@ -75,7 +77,10 @@ docs/ai/STATE.md           estado atual e pendências
 - **Barra do Windows desativada:** o MacDock põe a barra nativa em ocultar automaticamente e a
   esconde (SW_HIDE). O estado original fica em `%APPDATA%\MacDock\native-taskbar.json` e é
   restaurado ao sair, ao desligar a opção na bandeja ou na próxima abertura, se o app tiver caído.
-- **Espaço reservado:** o Dock se registra como AppBar, então janelas maximizadas param acima dele.
+- **Dock flutuante (como no macOS):** não há faixa reservada; janelas maximizadas ocupam a tela
+  inteira. Quando a janela da frente invade a área do Dock, ele desce; encostar o mouse na borda de
+  baixo traz de volta, e ele fica enquanto o mouse estiver nele. Desligue em **Ocultar o Dock
+  automaticamente** na bandeja para voltar a reservar a faixa (AppBar).
 - **Tela cheia:** vídeo ou jogo em tela cheia no monitor principal esconde o Dock; ele volta ao sair.
 - **Arrastar:** reordena os fixados; arrastar para fora do Dock remove.
 - **Vidro:** Windows.UI.Composition com recorte arredondado. O blur exige **Efeitos de
@@ -93,16 +98,18 @@ docs/ai/STATE.md           estado atual e pendências
 | `Magnification` | true | ampliação ao passar o mouse (também na bandeja) |
 | `MaxScale` | 1.8 | escala máxima da ampliação (1 a 3) |
 | `HideNativeTaskbar` | true | esconde a barra do Windows (também na bandeja) |
-| `ReserveScreenSpace` | true | reserva a faixa do Dock (AppBar) |
+| `ReserveScreenSpace` | false | reserva a faixa do Dock (AppBar); o oposto de `AutoHide` |
 | `StartWithWindows` | true | registra no Executar ao iniciar (também na bandeja) |
 | `ShowLaunchpad` | true | mostra o ícone do Launchpad |
 | `SyncTaskbarPins` | true | sincroniza com os fixados pelo menu Iniciar |
-| `AutoHide` | false | ocultar automaticamente (ainda não implementado) |
+| `AutoHide` | true | Dock flutuante que desce sob janelas e volta pela borda (também na bandeja) |
 | `Pinned` | | lista de fixados |
 
 Log: `%APPDATA%\MacDock\macdock.log`. Diagnóstico: `MACDOCK_DEBUG=1` (contadores e tempos),
 `MACDOCK_BACKDROP=swca`, `MacDock.exe --listar-apps` (lista o catálogo no log) e
-`MacDock.exe --teste-seletor` (mostra o seletor do app com mais janelas por 5 s).
+`MacDock.exe --teste-seletor` (mostra o seletor do app com mais janelas por 5 s) e
+`MacDock.exe --teste-launchpad` (abre o Launchpad por 6 s). `--listar-apps` grava a lista em
+`%APPDATA%\MacDock\apps.txt`.
 
 ## Se a barra do Windows não voltar
 

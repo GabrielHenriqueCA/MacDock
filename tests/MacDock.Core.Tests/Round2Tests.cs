@@ -98,7 +98,27 @@ public class SettingsMigrationTests
         Assert.True(s.StartWithWindows);
         Assert.True(s.ShowLaunchpad);
         Assert.True(s.SyncTaskbarPins);
+        Assert.False(s.ReserveScreenSpace);
+        Assert.True(s.AutoHide);
+    }
+
+    [Fact]
+    public void V2_ViraDockFlutuanteComOcultarAutomatico()
+    {
+        var s = new DockSettings { Version = 2, ReserveScreenSpace = true, AutoHide = false };
+        s.Normalize();
+        Assert.False(s.ReserveScreenSpace);
+        Assert.True(s.AutoHide);
+        Assert.Equal(3, s.Version);
+    }
+
+    [Fact]
+    public void V3_RespeitaEscolhaDoUsuario()
+    {
+        var s = new DockSettings { Version = 3, ReserveScreenSpace = true, AutoHide = false };
+        s.Normalize();
         Assert.True(s.ReserveScreenSpace);
+        Assert.False(s.AutoHide);
     }
 }
 
@@ -164,6 +184,32 @@ public class AppsCatalogTests
     public void FiltraSoApps(string name, string parsing, string? target, bool expected)
         => Assert.Equal(expected, AppsCatalog.IsLaunchable(new AppEntry(name, parsing, null, target)));
 
+    [Theory]
+    [InlineData("Editor do Registro", @"C:\WINDOWS\regedit.exe", false)]
+    [InlineData("Serviços", @"C:\WINDOWS\system32\services.msc", false)]
+    [InlineData("Linha de comandos", @"C:\WINDOWS\system32\cmd.exe", false)]
+    [InlineData("Executar", "::{2559A1F3-21D7-11D4-BDAF-00C04F60B9F0}", false)]
+    [InlineData("Python 3.14", @"C:\Users\x\AppData\Local\Python\python.exe", false)]
+    [InlineData("Node.js", @"C:\Program Files\nodejs\node.exe", false)]
+    [InlineData("Check for FxSound updates", @"C:\Program Files\FxSound\updater.exe", false)]
+    [InlineData("Gestor de Tarefas", @"C:\WINDOWS\system32\taskmgr.exe", true)]
+    [InlineData("Discord", @"C:\Users\x\AppData\Local\Discord\Discord.exe", true)]
+    [InlineData("Wallpaper Engine", "steam://rungameid/431960", true)]
+    public void SoAppsInstalados_SemFerramentasDoSistema(string name, string target, bool expected)
+        => Assert.Equal(expected, AppsCatalog.IsLaunchable(new AppEntry(name, "x", null, target), @"C:\Windows"));
+
+    [Fact]
+    public void AtalhoOrfao_SaiDaLista()
+    {
+        var gone = new AppEntry("Velho", "x", null, @"C:\Program Files\Velho\velho.exe");
+        var store = new AppEntry("Calculadora", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", null, null);
+        var steam = new AppEntry("Jogo", "steam://rungameid/1", null, "steam://rungameid/1");
+        Assert.False(AppsCatalog.IsInstalled(gone, _ => false));
+        Assert.True(AppsCatalog.IsInstalled(gone, _ => true));
+        Assert.True(AppsCatalog.IsInstalled(store, _ => false));
+        Assert.True(AppsCatalog.IsInstalled(steam, _ => false));
+    }
+
     [Fact]
     public void Ordena_SemDuplicar()
     {
@@ -184,6 +230,24 @@ public class AppsCatalogTests
         Assert.Equal("shell:AppsFolder\\{GUID}\\foo.exe", p.LaunchPath);
         Assert.Equal(@"C:\Foo\foo.exe", p.ExePath);
     }
+}
+
+public class DockOverlapTests
+{
+    private static RECT R(int l, int t, int r, int b) => new() { Left = l, Top = t, Right = r, Bottom = b };
+    private static readonly RECT Panel = R(800, 1020, 1120, 1075);
+
+    [Fact]
+    public void JanelaMaximizada_CobreODock() => Assert.True(DockOverlap.Overlaps(R(0, 0, 1920, 1080), Panel, "Chrome_WidgetWin_1"));
+
+    [Fact]
+    public void JanelaAcima_NaoCobre() => Assert.False(DockOverlap.Overlaps(R(100, 100, 900, 1020), Panel, "Notepad"));
+
+    [Fact]
+    public void JanelaAoLado_NaoCobre() => Assert.False(DockOverlap.Overlaps(R(0, 500, 800, 1080), Panel, "Notepad"));
+
+    [Fact]
+    public void AreaDeTrabalho_NaoConta() => Assert.False(DockOverlap.Overlaps(R(0, 0, 1920, 1080), Panel, "Progman"));
 }
 
 public class NativeTaskbarAndStartupTests

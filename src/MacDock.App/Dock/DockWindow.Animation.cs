@@ -282,6 +282,8 @@ public partial class DockWindow
         int y = wr.Top + (int)Math.Round(_panelRect.Y * scale);
         int w = (int)Math.Round(_panelRect.Width * scale);
         int h = (int)Math.Round(_panelRect.Height * scale);
+        int restY = y - CurrentSlideOffsetPx();
+        _panelRestPx = new RECT { Left = x, Top = restY, Right = x + w, Bottom = restY + h };
         if ((x, y, w, h) == _lastBackdrop) return;
         _lastBackdrop = (x, y, w, h);
         _backdrop.SetBounds(x, y, w, h, (int)Math.Round(CornerRadiusDip * scale));

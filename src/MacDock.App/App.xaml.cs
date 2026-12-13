@@ -26,9 +26,21 @@ public partial class App : Application
             // Diagnóstico: escreve no log os apps que o Launchpad mostraria e sai.
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var apps = AppsCatalog.Enumerate();
-            Log.Write($"[listar-apps] {apps.Count} apps em {sw.ElapsedMilliseconds} ms: " +
-                      string.Join(" | ", apps.Take(40).Select(a => a.Name)));
+            Log.Write($"[listar-apps] {apps.Count} apps em {sw.ElapsedMilliseconds} ms (detalhes em apps.txt)");
+            File.WriteAllLines(Path.Combine(Path.GetDirectoryName(SettingsStore.DefaultPath)!, "apps.txt"),
+                apps.Select(a => $"{a.Name} | {a.ParsingName} | {a.Aumid} | {a.TargetPath}"));
             Shutdown();
+            return;
+        }
+
+        if (e.Args.Contains("--teste-launchpad"))
+        {
+            // Diagnóstico: abre o Launchpad por 6 s e sai (para conferir em print, sem mexer no mouse).
+            var lp = new LaunchpadWindow(new IconCache(!DockTheme.SystemIsLight(), IconCache.LaunchpadCanvas), _ => false, (_, _) => { }, !DockTheme.SystemIsLight());
+            lp.Open();
+            var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+            t.Tick += (_, _) => Shutdown();
+            t.Start();
             return;
         }
 
@@ -98,6 +110,7 @@ public partial class App : Application
                 settings.Magnification = v;
                 store.Save(settings);
             }),
+            new TrayToggle("Ocultar o Dock automaticamente", () => _dock.AutoHide, v => _dock.AutoHide = v),
             new TrayToggle("Esconder a barra do Windows", () => _dock.NativeTaskbarHidden, v => _dock.NativeTaskbarHidden = v),
             new TrayToggle("Iniciar com o Windows", () => settings.StartWithWindows, v =>
             {

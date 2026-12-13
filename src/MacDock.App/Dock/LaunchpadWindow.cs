@@ -59,7 +59,7 @@ internal sealed class LaunchpadWindow : Window
         ShowInTaskbar = false;
         Topmost = true;
         Title = "Launchpad";
-        Background = new SolidColorBrush(Color.FromArgb(0xE0, 0x10, 0x10, 0x14));
+        Background = new SolidColorBrush(Color.FromArgb(0xF2, 0x10, 0x10, 0x14));
         FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
 
         _content.RenderTransform = _zoom;
@@ -67,7 +67,12 @@ internal sealed class LaunchpadWindow : Window
         _content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Content = _content;
+
+        // Fundo do macOS: papel de parede desfocado e escurecido (não depende dos efeitos de transparência).
+        _wallpaper = new Image { Stretch = Stretch.UniformToFill, IsHitTestVisible = false, Margin = new Thickness(-60) };
+        _wallpaper.Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 48, KernelType = System.Windows.Media.Effects.KernelType.Gaussian };
+        var dim = new Border { Background = new SolidColorBrush(Color.FromArgb(0x80, 0x00, 0x00, 0x00)), IsHitTestVisible = false };
+        Content = new Grid { ClipToBounds = true, Children = { _wallpaper, dim, _content } };
 
         // Busca (como no macOS: campo pequeno no topo, já com foco).
         _search = new TextBox
@@ -145,6 +150,44 @@ internal sealed class LaunchpadWindow : Window
 
     public bool IsOpen => IsVisible && !_hiding;
 
+    private readonly Image _wallpaper;
+    private string? _wallpaperKey;
+
+    /// <summary>Carrega o papel de parede atual em baixa resolução (o desfoque esconde os detalhes).</summary>
+    private void RefreshWallpaper()
+    {
+        try
+        {
+            var sb = new System.Text.StringBuilder(520);
+            if (!SystemParametersInfoW(0x0073 /* SPI_GETDESKWALLPAPER */, (uint)sb.Capacity, sb, 0)) return;
+            string path = sb.ToString();
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            {
+                _wallpaper.Source = null;
+                return;
+            }
+            string key = path + "|" + File.GetLastWriteTimeUtc(path).Ticks;
+            if (key == _wallpaperKey) return;
+            var bmp = new System.Windows.Media.Imaging.BitmapImage();
+            bmp.BeginInit();
+            bmp.UriSource = new Uri(path);
+            bmp.DecodePixelWidth = 640;
+            bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            bmp.CreateOptions = System.Windows.Media.Imaging.BitmapCreateOptions.IgnoreColorProfile;
+            bmp.EndInit();
+            bmp.Freeze();
+            _wallpaper.Source = bmp;
+            _wallpaperKey = key;
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or UnauthorizedAccessException or UriFormatException or ArgumentException)
+        {
+            _wallpaper.Source = null; // fica o fundo escuro sólido
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool SystemParametersInfoW(uint action, uint param, System.Text.StringBuilder value, uint winIni);
+
     public async void Open()
     {
         Left = 0;
@@ -154,6 +197,7 @@ internal sealed class LaunchpadWindow : Window
         _hiding = false;
         _search.Text = string.Empty;
         _page = 0;
+        RefreshWallpaper();
 
         Show();
         Activate();

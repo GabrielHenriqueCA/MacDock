@@ -152,6 +152,7 @@ public partial class DockWindow : Window
         _watcher.Start();
         _pollTimer.Start();
         _fullscreenTimer.Start();
+        StartAutoHide();
         StartPinWatcher();
 
         SystemEventsHook();
@@ -174,6 +175,7 @@ public partial class DockWindow : Window
         _shuttingDown = true;
         _pollTimer.Stop();
         _fullscreenTimer.Stop();
+        StopAutoHide();
         _refreshDebounce.Stop();
         _watcher.Dispose();
         _pinWatcher?.Dispose();
@@ -253,7 +255,11 @@ public partial class DockWindow : Window
         }
 
         int heightPx = (int)Math.Ceiling(WindowHeightDip * scale);
-        User32.SetWindowPos(_hwnd, IntPtr.Zero, area.Left, bottom - heightPx, area.Width, heightPx,
+        _monitorPx = mi.rcMonitor;
+        _baseLeftPx = area.Left;
+        _baseTopPx = bottom - heightPx;
+        _slideDistancePx = (int)Math.Ceiling((PanelHeight + BottomMargin + 14) * scale); // painel + sombra somem
+        User32.SetWindowPos(_hwnd, IntPtr.Zero, area.Left, _baseTopPx + CurrentSlideOffsetPx(), area.Width, heightPx,
             User32.SWP_NOZORDER | User32.SWP_NOACTIVATE);
         Dispatcher.BeginInvoke(DispatcherPriority.Render, LayoutItems);
     }

@@ -31,7 +31,7 @@ public sealed class DockSettings
     public const double MinIconSize = 24;
     public const double MaxIconSize = 128;
 
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
     public const double DefaultIconSize = 42;
 
     public int Version { get; set; } = CurrentVersion;
@@ -41,8 +41,11 @@ public sealed class DockSettings
     /// <summary>Esconde a barra de tarefas do Windows enquanto o MacDock roda (devolve ao sair).</summary>
     public bool HideNativeTaskbar { get; set; } = true;
 
-    /// <summary>Reserva a faixa do Dock na tela para janelas maximizadas não ficarem atrás dele.</summary>
-    public bool ReserveScreenSpace { get; set; } = true;
+    /// <summary>
+    /// Reserva a faixa do Dock na tela (janelas maximizadas param acima dele). Desligado por padrão:
+    /// o Dock flutua sobre a tela, como no macOS, sem a faixa dividida do Windows.
+    /// </summary>
+    public bool ReserveScreenSpace { get; set; } = false;
 
     /// <summary>Inicia com o Windows (HKCU\...\Run), quando rodando da pasta instalada.</summary>
     public bool StartWithWindows { get; set; } = true;
@@ -57,7 +60,11 @@ public sealed class DockSettings
 
     public double MaxScale { get; set; } = 1.8;
 
-    public bool AutoHide { get; set; } = false;
+    /// <summary>
+    /// Ocultar automaticamente: o Dock desce quando a janela da frente invade a área dele e volta ao
+    /// encostar o mouse na borda de baixo da tela.
+    /// </summary>
+    public bool AutoHide { get; set; } = true;
 
     /// <summary>Indica se a lista inicial já foi importada da barra de tarefas.</summary>
     public bool PinnedInitialized { get; set; } = false;
@@ -71,6 +78,13 @@ public sealed class DockSettings
             // v2: Dock um pouco menor (48 → 42) se o tamanho ainda era o padrão antigo.
             if (Math.Abs(IconSize - 48) < 0.01) IconSize = DefaultIconSize;
             Version = 2;
+        }
+        if (Version < 3)
+        {
+            // v3: Dock flutuante (sem faixa reservada) com ocultar automático.
+            ReserveScreenSpace = false;
+            AutoHide = true;
+            Version = 3;
         }
         if (double.IsNaN(IconSize) || IconSize <= 0) IconSize = DefaultIconSize;
         IconSize = Math.Clamp(IconSize, MinIconSize, MaxIconSize);
