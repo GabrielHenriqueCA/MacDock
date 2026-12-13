@@ -1,4 +1,5 @@
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using MacDock.Core.Icons;
 using MacDock.Core.Settings;
 using MacDock.Core.Shell;
@@ -54,15 +55,141 @@ internal sealed class IconCache
     /// <summary>Ícone do Launchpad já pronto, se estiver em cache.</summary>
     public ImageSource? TryGetApp(AppEntry app) => _cache.TryGetValue(AppKey(app), out var c) ? c : null;
 
-    /// <summary>Compõe (thread da UI) um ícone extraído em segundo plano para o Launchpad.</summary>
-    public ImageSource StoreApp(AppEntry app, IconBitmap? bmp)
+    private static string AppKey(AppEntry app) => "app:" + app.ParsingName;
+
+    // ---- Ícones do Launchpad: cache em disco + várias threads ----
+
+    private static readonly string DiskFolder = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MacDock", "icones", "launchpad");
+
+    /// <summary>
+    /// Carrega os ícones dos apps em até 4 threads STA, na ordem dada (página 1 primeiro). Cada ícone
+    /// vem do PNG em disco (~1 ms) ou é extraído e composto uma vez e salvo. <paramref name="ready"/>
+    /// roda na thread da UI conforme cada um fica pronto.
+    /// </summary>
+    public void LoadAppsInBackground(IReadOnlyList<AppEntry> apps, Action<AppEntry, ImageSource> ready, Action done)
     {
-        string key = AppKey(app);
-        if (_cache.TryGetValue(key, out var c)) return c;
-        return _cache[key] = bmp != null ? IconTiles.Compose(bmp, _dark, TileMode.App, LaunchpadCanvas) : Generic(LaunchpadCanvas);
+        var pending = apps.Where(a => !_cache.ContainsKey(AppKey(a))).ToList();
+        if (pending.Count == 0)
+        {
+            done();
+            return;
+        }
+        var queue = new System.Collections.Concurrent.ConcurrentQueue<AppEntry>(pending);
+        var used = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        bool dark = _dark;
+        int workers = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
+        int remaining = workers;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        int fromDisk = 0;
+
+        for (int i = 0; i < workers; i++)
+        {
+            var t = new Thread(() =>
+            {
+                while (queue.TryDequeue(out var app))
+                {
+                    string path = DiskPath(app, dark);
+                    used[Path.GetFileName(path)] = true;
+                    var img = LoadOrBuild(app, dark, path, out bool disk);
+                    if (disk) Interlocked.Increment(ref fromDisk);
+                    dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+                    {
+                        ImageSource src = img ?? Generic(LaunchpadCanvas);
+                        _cache[AppKey(app)] = src;
+                        ready(app, src);
+                    });
+                }
+                if (Interlocked.Decrement(ref remaining) != 0) return;
+                Log.Write($"Ícones do Launchpad: {pending.Count} em {sw.ElapsedMilliseconds} ms ({fromDisk} do cache em disco, {workers} threads)");
+                if (pending.Count == apps.Count) PruneDisk(used.Keys);
+                dispatcher.BeginInvoke(done);
+            })
+            { IsBackground = true, Name = "MacDock ícones do Launchpad", Priority = ThreadPriority.BelowNormal };
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+        }
     }
 
-    private static string AppKey(AppEntry app) => "app:" + app.ParsingName;
+    private static BitmapSource? LoadOrBuild(AppEntry app, bool dark, string path, out bool fromDisk)
+    {
+        fromDisk = false;
+        try
+        {
+            if (File.Exists(path))
+            {
+                using var fs = File.OpenRead(path);
+                var frame = new PngBitmapDecoder(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+                frame.Freeze();
+                fromDisk = true;
+                return frame;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or FileFormatException or UnauthorizedAccessException)
+        {
+        }
+
+        IconBitmap? bmp = null;
+        try
+        {
+            bmp = IconExtractor.FromShellPath(app.LaunchPath, LaunchpadCanvas);
+        }
+        catch (Exception)
+        {
+        }
+        if (bmp == null) return null;
+
+        var composed = IconTiles.Compose(bmp, dark, TileMode.App, LaunchpadCanvas);
+        try
+        {
+            Directory.CreateDirectory(DiskFolder);
+            string tmp = path + "." + Environment.CurrentManagedThreadId + ".tmp";
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(composed));
+            using (var fs = File.Create(tmp)) enc.Save(fs);
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+        return composed;
+    }
+
+    /// <summary>Nome do PNG: muda quando o app é atualizado (data do .exe) ou o tema muda.</summary>
+    private static string DiskPath(AppEntry app, bool dark)
+    {
+        string stamp = string.Empty;
+        string? t = app.TargetPath;
+        if (t != null && t.Length > 2 && t[1] == ':')
+        {
+            try
+            {
+                stamp = File.GetLastWriteTimeUtc(t).Ticks.ToString();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+            }
+        }
+        string raw = $"v1|{app.ParsingName}|{t}|{stamp}|{(dark ? "d" : "l")}|{LaunchpadCanvas}";
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(raw)));
+        return Path.Combine(DiskFolder, hash + ".png");
+    }
+
+    /// <summary>Apaga PNGs de apps desinstalados ou de versões antigas (só quando a lista inteira foi carregada).</summary>
+    private static void PruneDisk(IEnumerable<string> keep)
+    {
+        try
+        {
+            var set = new HashSet<string>(keep, StringComparer.OrdinalIgnoreCase);
+            if (!Directory.Exists(DiskFolder)) return;
+            foreach (var f in Directory.EnumerateFiles(DiskFolder, "*.png"))
+                if (!set.Contains(Path.GetFileName(f))) File.Delete(f);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
 
     // ---- Extração em segundo plano (não trava a animação quando um app abre) ----
 

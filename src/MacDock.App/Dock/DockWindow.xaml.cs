@@ -85,7 +85,8 @@ public partial class DockWindow : Window
             if (DebugLog) Log.Write($"[debug] poll: lixeira={tTrash}ms barra={tTray - tTrash}ms refresh={sw.ElapsedMilliseconds - tTray}ms (enum={_dbgEnumMs}ms layout={_dbgLayoutMs}ms)");
         };
 
-        _fullscreenTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(700) };
+        // Rede de segurança dos eventos: 500 ms com o Dock visível, 150 ms escondido (volta rápido).
+        _fullscreenTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(500) };
         _fullscreenTimer.Tick += (_, _) => CheckFullscreen();
 
         _pinSyncDebounce = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(700) };
@@ -125,7 +126,9 @@ public partial class DockWindow : Window
         HwndSource.FromHwnd(_hwnd)?.AddHook(WndProc);
 
         // Se uma execução anterior travou com a barra escondida, devolve antes de decidir de novo.
-        if (!BenchMode) _nativeTaskbar.RecoverIfNeeded();
+        // Com a opção ligada, não devolve a barra antes de esconder de novo (evita ela piscar no login);
+        // Hide() reaproveita o estado original já salvo. Com a opção desligada, devolve o que ficou.
+        if (!BenchMode && !_settings.HideNativeTaskbar) _nativeTaskbar.RecoverIfNeeded();
         if (_settings.HideNativeTaskbar && !BenchMode)
         {
             _nativeTaskbar.Hide();
@@ -159,6 +162,19 @@ public partial class DockWindow : Window
             _fullscreenTimer.Start();
             StartAutoHide();
             StartPinWatcher();
+            // Launchpad pronto antes do primeiro clique: lista e ícones carregam em segundo plano.
+            if (_settings.ShowLaunchpad)
+            {
+                var pre = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromSeconds(1.5) };
+                pre.Tick += (_, _) =>
+                {
+                    pre.Stop();
+                    if (_shuttingDown) return;
+                    _launchpad ??= new LaunchpadWindow(_icons, IsPinned, SetPinned, !_theme.IsLight);
+                    _launchpad.Preload();
+                };
+                pre.Start();
+            }
         }
 
         SystemEventsHook();
@@ -175,7 +191,12 @@ public partial class DockWindow : Window
         Log.Write($"Fundo do Dock: {_backdrop.BackdropMode}; material: {_backdrop.BackdropMaterial}");
     }
 
-    public void Shutdown()
+    /// <param name="restoreTaskbar">
+    /// false ao desligar/reiniciar o Windows: a barra nativa fica em "ocultar automaticamente" para o
+    /// próximo login já começar sem ela (o MacDock abre sozinho pelo Executar ao iniciar). Sair pela
+    /// bandeja devolve a barra normalmente.
+    /// </param>
+    public void Shutdown(bool restoreTaskbar = true)
     {
         if (_shuttingDown) return;
         _shuttingDown = true;
@@ -187,7 +208,7 @@ public partial class DockWindow : Window
         _pinWatcher?.Dispose();
         StopAnimating();
         _appBar?.Remove();
-        if (!BenchMode) RestoreNativeTaskbar();
+        if (!BenchMode && restoreTaskbar) RestoreNativeTaskbar();
         _launchpad?.Close();
         Close();
         _backdrop.Close();
@@ -305,9 +326,17 @@ public partial class DockWindow : Window
     {
         if (hide == _fullscreenHidden) return;
         _fullscreenHidden = hide;
+        _fullscreenTimer.Interval = TimeSpan.FromMilliseconds(hide ? 150 : 500);
         int cmd = hide ? 0 : 4; // SW_HIDE / SW_SHOWNOACTIVATE
-        User32.ShowWindow(_hwnd, cmd);
         User32.ShowWindow(_backdrop.Handle, cmd);
+        User32.ShowWindow(_hwnd, cmd);
+        if (!hide)
+        {
+            // Volta por cima de tudo (o app em tela cheia pode ter ficado acima na ordem Z).
+            const uint SWP_NOMOVE_NOSIZE = 0x0001 | 0x0002;
+            User32.SetWindowPos(_backdrop.Handle, new IntPtr(-1), 0, 0, 0, 0, SWP_NOMOVE_NOSIZE | User32.SWP_NOACTIVATE);
+            User32.SetWindowPos(_hwnd, new IntPtr(-1), 0, 0, 0, 0, SWP_NOMOVE_NOSIZE | User32.SWP_NOACTIVATE);
+        }
     }
 
     /// <summary>
@@ -318,6 +347,12 @@ public partial class DockWindow : Window
     {
         if (_shuttingDown) return;
         if (DebugLog) DebugCounters.Events++;
+        if (kind == WindowEventKind.LocationChanged)
+        {
+            // Entrar/sair da tela cheia muda o tamanho da janela da frente: reage na hora.
+            if (hwnd == User32.GetForegroundWindow()) CheckFullscreen();
+            return;
+        }
         if (kind == WindowEventKind.Foreground) CheckFullscreen();
         if (kind == WindowEventKind.Shown && _settings.HideNativeTaskbar && !BenchMode && User32.IsTopLevel(hwnd))
         {

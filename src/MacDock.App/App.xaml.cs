@@ -102,8 +102,13 @@ public partial class App : Application
             Log.Write("Erro fatal: " + args.ExceptionObject);
             _dock?.RestoreNativeTaskbar(); // nunca deixar a barra do Windows escondida
         };
-        // O Windows encerrando a sessão: a barra volta sozinha no próximo login (autohide salvo pelo Explorer).
-        SessionEnding += (_, _) => _dock?.Shutdown();
+        // Windows desligando/reiniciando: mantém a barra nativa oculta para o próximo login já abrir só
+        // com o Dock (o estado original continua salvo e volta ao sair pela bandeja).
+        SessionEnding += (_, _) =>
+        {
+            _endingSession = true;
+            _dock?.Shutdown(restoreTaskbar: !(_settings?.HideNativeTaskbar ?? false));
+        };
 
         _store = new SettingsStore(SettingsStore.DefaultPath);
         _settings = _store.Load();
@@ -180,9 +185,11 @@ public partial class App : Application
         Shutdown();
     }
 
+    private bool _endingSession;
+
     protected override void OnExit(ExitEventArgs e)
     {
-        _dock?.Shutdown();
+        if (!_endingSession) _dock?.Shutdown(); // na sessão terminando já foi feito sem devolver a barra
         _tray?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);

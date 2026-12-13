@@ -33,6 +33,8 @@ Quando roda fora de `bin\`/`obj\`, o MacDock se registra em
 **Iniciar com o Windows**. Antes de publicar de novo, feche o MacDock (arquivo em uso).
 
 Para sair: ícone do MacDock na bandeja > **Sair do MacDock** (a barra do Windows volta).
+Ao desligar ou reiniciar o PC, a barra do Windows continua oculta para o próximo login já abrir só
+com o Dock.
 
 ## Estrutura
 

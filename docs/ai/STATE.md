@@ -62,6 +62,18 @@ Atualizado em 2026-12-13 (rodada 2: interface macOS, substituir a barra, iniciar
   Host das páginas virou Canvas. Verificado páginas 2 e 4 (111 apps = 4 páginas, sem página vazia).
   Troca de página: ~300 fps.
 
+### Rodada 2e (ícones rápidos, volta do vídeo, início com o Windows)
+- Ícones do Launchpad: cache em disco (`%LOCALAPPDATA%\MacDock\icones\launchpad\*.png`, nome muda com a
+  data do .exe e o tema), 2 a 4 threads STA, ordem das páginas, carga antecipada 1,5 s depois do Dock
+  abrir. Medido: 111 ícones em 1153 ms sem cache e 37 ms com cache. PNGs de apps desinstalados são apagados.
+- Volta do vídeo: evento EVENT_OBJECT_LOCATIONCHANGE da janela da frente + timer de 150 ms enquanto escondido
+  (antes 700 ms em prioridade Background) + reforço de topmost ao voltar. Medido: 1 ms depois de sair da tela cheia.
+- Início com o Windows: ao desligar/reiniciar, a barra nativa fica em autohide (não restaura) e na abertura
+  não restaura antes de esconder; assim o login já começa sem a barra e sem piscar. Sair pela bandeja devolve.
+  Aberto pelo comando do Run: pronto em 1,2 s. O backup do outro agente (2026-12-12 22:25) já mostra a barra
+  em autohide, coerente com o AbmState=1 salvo.
+- Nota no Micélio: `10 Projetos/MacDock.md`, link em Micélio.md.
+
 ## Verificado na máquina do Gabs (2026-12-13)
 
 - Build Release sem avisos; `dotnet test`: 91/91.

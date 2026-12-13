@@ -14,6 +14,8 @@ public enum WindowEventKind
     MinimizeEnd,
     Cloaked,
     Uncloaked,
+    /// <summary>Janela mudou de posição/tamanho (ex.: saiu da tela cheia).</summary>
+    LocationChanged,
 }
 
 /// <summary>
@@ -29,6 +31,7 @@ public sealed class WindowEventWatcher : IDisposable
     private const uint EVENT_OBJECT_DESTROY = 0x8001;
     private const uint EVENT_OBJECT_SHOW = 0x8002;
     private const uint EVENT_OBJECT_HIDE = 0x8003;
+    private const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
     private const uint EVENT_OBJECT_NAMECHANGE = 0x800C;
     private const uint EVENT_OBJECT_CLOAKED = 0x8017;
     private const uint EVENT_OBJECT_UNCLOAKED = 0x8018;
@@ -53,7 +56,7 @@ public sealed class WindowEventWatcher : IDisposable
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
             (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
             (EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE),
-            (EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE),
+            (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE),
             (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
         };
         foreach (var (min, max) in ranges)
@@ -76,6 +79,7 @@ public sealed class WindowEventWatcher : IDisposable
             EVENT_OBJECT_SHOW => WindowEventKind.Shown,
             EVENT_OBJECT_HIDE => WindowEventKind.Hidden,
             EVENT_OBJECT_NAMECHANGE => WindowEventKind.NameChanged,
+            EVENT_OBJECT_LOCATIONCHANGE => WindowEventKind.LocationChanged,
             EVENT_OBJECT_CLOAKED => WindowEventKind.Cloaked,
             EVENT_OBJECT_UNCLOAKED => WindowEventKind.Uncloaked,
             _ => null,

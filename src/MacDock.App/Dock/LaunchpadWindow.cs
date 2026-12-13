@@ -41,7 +41,6 @@ internal sealed class LaunchpadWindow : Window
     private readonly Dictionary<string, Image> _images = new(StringComparer.OrdinalIgnoreCase);
 
     private List<AppEntry> _apps = new();
-    private bool _catalogLoaded;
     private bool _iconLoaderRunning;
     private bool _menuOpen;
     private bool _hiding;
@@ -293,25 +292,33 @@ internal sealed class LaunchpadWindow : Window
         }
         CompositionTarget.Rendering += Uncloak;
 
-        if (!_catalogLoaded)
+        bool alreadyLoaded = _catalogTask is { IsCompleted: true };
+        await EnsureCatalog();
+        BuildPages();
+        if (alreadyLoaded) RefreshCatalogInBackground(); // pega apps instalados/desinstalados desde a última vez
+    }
+
+    private Task? _catalogTask;
+
+    /// <summary>
+    /// Chamado pelo Dock logo depois de abrir: lista os apps e carrega os ícones em segundo plano, para
+    /// o Launchpad já abrir completo na primeira vez.
+    /// </summary>
+    public void Preload() => _ = EnsureCatalog();
+
+    private Task EnsureCatalog() => _catalogTask ??= LoadCatalogAsync();
+
+    private async Task LoadCatalogAsync()
+    {
+        try
         {
-            _catalogLoaded = true;
-            try
-            {
-                _apps = await StaThread.Run(AppsCatalog.Enumerate);
-            }
-            catch (Exception ex)
-            {
-                Log.Write("Falha ao listar apps: " + ex.Message);
-            }
-            BuildPages();
-            LoadIconsInBackground();
+            _apps = await StaThread.Run(AppsCatalog.Enumerate);
         }
-        else
+        catch (Exception ex)
         {
-            BuildPages();
-            RefreshCatalogInBackground();
+            Log.Write("Falha ao listar apps: " + ex.Message);
         }
+        LoadIconsInBackground();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -336,36 +343,17 @@ internal sealed class LaunchpadWindow : Window
         }
     }
 
-    /// <summary>Extrai os ícones numa thread STA de baixa prioridade e compõe na UI conforme chegam.</summary>
+    /// <summary>Ícones: cache em disco + várias threads (ver IconCache.LoadAppsInBackground).</summary>
     private void LoadIconsInBackground()
     {
         if (_iconLoaderRunning) return;
-        var pending = _apps.Where(a => _icons.TryGetApp(a) == null).ToList();
-        if (pending.Count == 0) return;
         _iconLoaderRunning = true;
-        var thread = new Thread(() =>
-        {
-            foreach (var app in pending)
+        _icons.LoadAppsInBackground(_apps,
+            (app, src) =>
             {
-                IconBitmap? bmp = null;
-                try
-                {
-                    bmp = IconExtractor.FromShellPath(app.LaunchPath, IconCache.LaunchpadCanvas);
-                }
-                catch (Exception)
-                {
-                }
-                Dispatcher.BeginInvoke(() =>
-                {
-                    var src = _icons.StoreApp(app, bmp);
-                    if (_images.TryGetValue(app.ParsingName, out var img)) img.Source = src;
-                }, System.Windows.Threading.DispatcherPriority.Background);
-            }
-            Dispatcher.BeginInvoke(() => _iconLoaderRunning = false);
-        })
-        { IsBackground = true, Priority = ThreadPriority.BelowNormal };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
+                if (_images.TryGetValue(app.ParsingName, out var img)) img.Source = src;
+            },
+            () => _iconLoaderRunning = false);
     }
 
     private List<AppEntry> Filtered()

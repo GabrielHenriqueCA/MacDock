@@ -133,7 +133,8 @@ internal static class IconTiles
         return src;
     }
 
-    private static readonly Dictionary<Rect, Geometry> SquircleCache = new();
+    // Concorrente: ícones do Launchpad são compostos em várias threads de fundo.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Rect, Geometry> SquircleCache = new();
 
     /// <summary>Superelipse (n = 5), aproximação dos cantos contínuos dos ícones do macOS.</summary>
     public static Geometry Squircle(Rect r)
@@ -156,7 +157,6 @@ internal static class IconTiles
             }
         }
         geo.Freeze();
-        SquircleCache[r] = geo;
-        return geo;
+        return SquircleCache.GetOrAdd(r, geo);
     }
 }
