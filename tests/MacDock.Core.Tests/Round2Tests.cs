@@ -99,17 +99,26 @@ public class SettingsMigrationTests
         Assert.True(s.ShowLaunchpad);
         Assert.True(s.SyncTaskbarPins);
         Assert.False(s.ReserveScreenSpace);
-        Assert.True(s.AutoHide);
+        Assert.False(s.AutoHide);
     }
 
     [Fact]
-    public void V2_ViraDockFlutuanteComOcultarAutomatico()
+    public void V2_ViraDockFlutuanteSemOcultar()
     {
-        var s = new DockSettings { Version = 2, ReserveScreenSpace = true, AutoHide = false };
+        var s = new DockSettings { Version = 2, ReserveScreenSpace = true, AutoHide = true };
         s.Normalize();
         Assert.False(s.ReserveScreenSpace);
-        Assert.True(s.AutoHide);
-        Assert.Equal(3, s.Version);
+        Assert.False(s.AutoHide);
+        Assert.Equal(DockSettings.CurrentVersion, s.Version);
+    }
+
+    [Fact]
+    public void V3_MaximizarNaoEscondeMais()
+    {
+        var s = new DockSettings { Version = 3, ReserveScreenSpace = false, AutoHide = true };
+        s.Normalize();
+        Assert.False(s.AutoHide);
+        Assert.Equal(4, s.Version);
     }
 
     [Theory]
@@ -126,12 +135,12 @@ public class SettingsMigrationTests
     }
 
     [Fact]
-    public void V3_RespeitaEscolhaDoUsuario()
+    public void V4_RespeitaEscolhaDoUsuario()
     {
-        var s = new DockSettings { Version = 3, ReserveScreenSpace = true, AutoHide = false };
+        var s = new DockSettings { Version = 4, ReserveScreenSpace = true, AutoHide = true };
         s.Normalize();
         Assert.True(s.ReserveScreenSpace);
-        Assert.False(s.AutoHide);
+        Assert.True(s.AutoHide);
     }
 }
 
@@ -170,6 +179,18 @@ public class FullscreenDetectorTests
 
     [Fact]
     public void JanelaCobrindoMonitor_EhTelaCheia() => Assert.True(FullscreenDetector.IsFullscreen(R(0, 0, 1920, 1080), Monitor, "Chrome_WidgetWin_1"));
+
+    [Fact]
+    public void EdgeMaximizado_NaoEhTelaCheia()
+        => Assert.False(FullscreenDetector.IsFullscreen(R(-8, -8, 1928, 1088), Monitor, "Chrome_WidgetWin_1", hasCaption: true, maximized: true));
+
+    [Fact]
+    public void VideoEmTelaCheia_SemBarraDeTitulo_EhTelaCheia()
+        => Assert.True(FullscreenDetector.IsFullscreen(R(0, 0, 1920, 1080), Monitor, "Chrome_WidgetWin_1", hasCaption: false, maximized: true));
+
+    [Fact]
+    public void JogoSemBorda_EhTelaCheia()
+        => Assert.True(FullscreenDetector.IsFullscreen(R(0, 0, 1920, 1080), Monitor, "UnrealWindow", hasCaption: false, maximized: false));
 
     [Fact]
     public void JanelaMaiorQueMonitor_EhTelaCheia() => Assert.True(FullscreenDetector.IsFullscreen(R(-8, -8, 1928, 1088), Monitor, "VideoPlayer"));

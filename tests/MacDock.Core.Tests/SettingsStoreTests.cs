@@ -13,7 +13,7 @@ public sealed class SettingsStoreTests : IDisposable
         var s = new SettingsStore(FilePath).Load();
         Assert.Equal(DockSettings.DefaultIconSize, s.IconSize);
         Assert.True(s.Magnification);
-        Assert.True(s.AutoHide);
+        Assert.False(s.AutoHide);
         Assert.Equal(1.8, s.MaxScale);
         Assert.Empty(s.Pinned);
         Assert.False(s.PinnedInitialized);

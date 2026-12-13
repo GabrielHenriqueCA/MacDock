@@ -32,7 +32,9 @@ internal sealed class LaunchpadWindow : Window
     private readonly ScaleTransform _zoom = new(1, 1);
     private readonly TextBox _search;
     private readonly TextBlock _placeholder;
-    private readonly Grid _pagesHost = new() { ClipToBounds = true };
+    // Canvas (não Grid): o Grid corta no layout o que passa da largura da tela ANTES do deslocamento,
+    // e as páginas 2+ ficavam vazias. O Canvas só recorta na própria borda, depois do transform.
+    private readonly Canvas _pagesHost = new() { ClipToBounds = true };
     private readonly StackPanel _strip = new() { Orientation = Orientation.Horizontal };
     private readonly TranslateTransform _stripX = new();
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
@@ -399,8 +401,8 @@ internal sealed class LaunchpadWindow : Window
                 VerticalAlignment = VerticalAlignment.Top,
             };
             foreach (var app in list.Skip(p * perPage).Take(perPage)) grid.Children.Add(Cell(app, icon, cellW));
-            // Cada página vira uma textura na GPU: trocar de página só desloca texturas.
-            grid.CacheMode = new BitmapCache { SnapsToDevicePixels = true };
+            // Sem BitmapCache: o WPF só guarda no cache a parte dentro da janela, e as páginas 2+ (fora
+            // da tela até deslizar) apareciam vazias.
             _strip.Children.Add(new Grid { Width = width, Children = { grid } });
         }
 

@@ -77,18 +77,17 @@ docs/ai/STATE.md           estado atual e pendências
 - **Barra do Windows desativada:** o MacDock põe a barra nativa em ocultar automaticamente e a
   esconde (SW_HIDE). O estado original fica em `%APPDATA%\MacDock\native-taskbar.json` e é
   restaurado ao sair, ao desligar a opção na bandeja ou na próxima abertura, se o app tiver caído.
-- **Dock flutuante (como no macOS):** não há faixa reservada; janelas maximizadas ocupam a tela
-  inteira. Quando a janela da frente invade a área do Dock, ele desce; encostar o mouse na borda de
-  baixo traz de volta, e ele fica enquanto o mouse estiver nele. Desligue em **Ocultar o Dock
-  automaticamente** na bandeja para voltar a reservar a faixa (AppBar).
+- **Dock flutuante:** não há faixa reservada; janelas maximizadas ocupam a tela inteira e o Dock
+  fica por cima, sempre visível. Ele só some em **tela cheia** (vídeo, F11, jogo), que se distingue
+  de janela maximizada por não ter barra de título. Opcional: **Ocultar o Dock automaticamente** na
+  bandeja faz ele descer quando uma janela o cobre (volta pela borda de baixo).
 - **Tela cheia:** vídeo ou jogo em tela cheia no monitor principal esconde o Dock; ele volta ao sair.
 - **Arrastar:** reordena os fixados; arrastar para fora do Dock remove.
 - **Vidro:** Windows.UI.Composition com recorte arredondado. O blur exige **Efeitos de
   transparência** ligado; desligado, o Dock usa vidro translúcido sem blur.
 - **Desempenho (medido num monitor de 360 Hz):** ocioso usa cerca de 0,5% de um núcleo e 68 MB de
   memória privada. A ampliação roda a ~183 fps sem travadas acima de 25 ms; o Launchpad troca de
-  página a ~167 fps (janela opaca na GPU, páginas em cache de bitmap, papel de parede desfocado uma
-  vez só). Ícones de apps novos são extraídos em outra thread, então abrir um app não trava o pulo.
+  página a ~300 fps (janela opaca na GPU, papel de parede desfocado uma vez só). Ícones de apps novos são extraídos em outra thread, então abrir um app não trava o pulo.
   Para gastar menos CPU durante animações, use `MaxFps` (ex.: 120).
 
 ## Configurações
@@ -102,11 +101,11 @@ docs/ai/STATE.md           estado atual e pendências
 | `MaxScale` | 1.8 | escala máxima da ampliação (1 a 3) |
 | `MaxFps` | 0 | limite de quadros das animações (0 = o máximo da tela; 30 a 1000) |
 | `HideNativeTaskbar` | true | esconde a barra do Windows (também na bandeja) |
-| `ReserveScreenSpace` | false | reserva a faixa do Dock (AppBar); o oposto de `AutoHide` |
+| `ReserveScreenSpace` | false | reserva a faixa do Dock (AppBar), janelas maximizadas param acima dele |
 | `StartWithWindows` | true | registra no Executar ao iniciar (também na bandeja) |
 | `ShowLaunchpad` | true | mostra o ícone do Launchpad |
 | `SyncTaskbarPins` | true | sincroniza com os fixados pelo menu Iniciar |
-| `AutoHide` | true | Dock flutuante que desce sob janelas e volta pela borda (também na bandeja) |
+| `AutoHide` | false | desce quando uma janela cobre o Dock e volta pela borda (também na bandeja) |
 | `Pinned` | | lista de fixados |
 
 Log: `%APPDATA%\MacDock\macdock.log`. Diagnóstico: `MACDOCK_DEBUG=1` (contadores e tempos),

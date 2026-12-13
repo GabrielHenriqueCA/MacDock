@@ -31,7 +31,7 @@ public sealed class DockSettings
     public const double MinIconSize = 24;
     public const double MaxIconSize = 128;
 
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
     public const double DefaultIconSize = 42;
 
     public int Version { get; set; } = CurrentVersion;
@@ -64,10 +64,11 @@ public sealed class DockSettings
     public int MaxFps { get; set; } = 0;
 
     /// <summary>
-    /// Ocultar automaticamente: o Dock desce quando a janela da frente invade a área dele e volta ao
-    /// encostar o mouse na borda de baixo da tela.
+    /// Ocultar automaticamente (opcional): o Dock desce quando a janela da frente invade a área dele e
+    /// volta ao encostar o mouse na borda de baixo. Desligado por padrão: o Dock fica sempre visível e
+    /// só some em tela cheia (vídeo, jogo).
     /// </summary>
-    public bool AutoHide { get; set; } = true;
+    public bool AutoHide { get; set; } = false;
 
     /// <summary>Indica se a lista inicial já foi importada da barra de tarefas.</summary>
     public bool PinnedInitialized { get; set; } = false;
@@ -88,6 +89,13 @@ public sealed class DockSettings
             ReserveScreenSpace = false;
             AutoHide = true;
             Version = 3;
+        }
+        if (Version < 4)
+        {
+            // v4: pedido do Gabs: maximizar (ex.: Edge) não esconde o Dock; só tela cheia esconde.
+            AutoHide = false;
+            ReserveScreenSpace = false;
+            Version = 4;
         }
         if (double.IsNaN(IconSize) || IconSize <= 0) IconSize = DefaultIconSize;
         IconSize = Math.Clamp(IconSize, MinIconSize, MaxIconSize);

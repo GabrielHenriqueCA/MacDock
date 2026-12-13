@@ -188,6 +188,14 @@ public static class User32
 
     public static long GetExStyle(IntPtr hWnd) => GetWindowLongPtr(hWnd, GWL_EXSTYLE).ToInt64();
 
+    public static long GetStyle(IntPtr hWnd) => GetWindowLongPtr(hWnd, GWL_STYLE).ToInt64();
+
+    public const long WS_CAPTION = 0x00C00000;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsZoomed(IntPtr hWnd);
+
     public static void AddExStyle(IntPtr hWnd, long flags)
     {
         long ex = GetExStyle(hWnd) | flags;

@@ -50,6 +50,18 @@ public partial class App : Application
             // Diagnóstico: abre o Launchpad por 6 s e sai (para conferir em print, sem mexer no mouse).
             var lp = new LaunchpadWindow(new IconCache(!DockTheme.SystemIsLight(), IconCache.LaunchpadCanvas), _ => false, (_, _) => { }, !DockTheme.SystemIsLight());
             lp.Open();
+            // MACDOCK_LP_PAGE=n: vai para a página n (1 = primeira) depois de carregar.
+            if (int.TryParse(Environment.GetEnvironmentVariable("MACDOCK_LP_PAGE"), out int pageNum) && pageNum > 1)
+            {
+                var tp = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                tp.Tick += (_, _) =>
+                {
+                    tp.Stop();
+                    lp.BenchGoTo(pageNum - 1);
+                    Log.Write($"[teste-launchpad] páginas={lp.BenchPageCount}, indo para {pageNum}");
+                };
+                tp.Start();
+            }
             var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
             t.Tick += (_, _) => Shutdown();
             t.Start();

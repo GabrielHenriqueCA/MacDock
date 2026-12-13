@@ -49,9 +49,18 @@ Atualizado em 2026-12-13 (rodada 2: interface macOS, substituir a barra, iniciar
   fundo (extração custava 15 a 70 ms na UI), esconder automático no vsync (antes timer de 15 ms).
   Resultado: 0 travadas >25 ms (antes 1 por varredura), CPU na ampliação ~57% de um núcleo (antes ~63%).
 - Launchpad: janela opaca (antes layered 1920x1080) com fade sobre foto da tela (BitBlt), cloak até o 1º
-  quadro, sem DropShadow por rótulo (~140 efeitos), páginas com BitmapCache, desfoque do papel de parede
+  quadro, sem DropShadow por rótulo (~140 efeitos), desfoque do papel de parede
   feito uma vez em 480 px. Troca de página: 83 → 167 fps, travadas 29 → 4.
 - `MaxFps` em settings (0 = sem limite). Ocioso: 0,5% de um núcleo, 68 MB privados.
+
+### Rodada 2d (correções pedidas)
+- Edge maximizado escondia o Dock: (1) sem faixa reservada, maximizada cobre o monitor e o
+  FullscreenDetector achava que era tela cheia; agora maximizada com WS_CAPTION não conta; (2) ocultar
+  automático desligado por padrão (settings v4). Verificado: janela maximizada de teste mantém o Dock;
+  janela sem borda em tela cheia esconde e ele volta.
+- Launchpad mostrava só a página 1: BitmapCache do WPF só guarda a parte dentro da janela; removido.
+  Host das páginas virou Canvas. Verificado páginas 2 e 4 (111 apps = 4 páginas, sem página vazia).
+  Troca de página: ~300 fps.
 
 ## Verificado na máquina do Gabs (2026-12-13)
 

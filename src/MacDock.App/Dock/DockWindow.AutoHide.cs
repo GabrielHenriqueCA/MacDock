@@ -25,14 +25,13 @@ public partial class DockWindow
     private RECT _monitorPx;
     private RECT _panelRestPx;      // painel na posição visível, para testar sobreposição
 
-    /// <summary>Ligado: Dock flutuante que desce sob janelas. Desligado: reserva a faixa (janelas param acima).</summary>
+    /// <summary>Ligado: desce quando uma janela cobre o Dock. Desligado: sempre visível (some só em tela cheia).</summary>
     public bool AutoHide
     {
         get => _settings.AutoHide;
         set
         {
             _settings.AutoHide = value;
-            _settings.ReserveScreenSpace = !value;
             SaveSettings();
             PositionOnPrimaryMonitor();
             AutoHideTick();

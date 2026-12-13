@@ -12,11 +12,16 @@ public static class FullscreenDetector
         "XamlExplorerHostIslandWindow", "ForegroundStaging",
     };
 
-    /// <summary>Regra pura: a janela cobre o monitor inteiro e não é do shell.</summary>
-    public static bool IsFullscreen(RECT window, RECT monitor, string className)
+    /// <summary>
+    /// Regra pura: a janela cobre o monitor inteiro, não é do shell e não é só uma janela maximizada.
+    /// Sem a faixa reservada, maximizar (ex.: Edge) também cobre o monitor; a diferença é que a janela
+    /// maximizada tem barra de título, e vídeo em tela cheia, F11 e jogos não têm.
+    /// </summary>
+    public static bool IsFullscreen(RECT window, RECT monitor, string className, bool hasCaption = false, bool maximized = false)
     {
         if (ShellClasses.Contains(className)) return false;
         if (monitor.Width <= 0 || monitor.Height <= 0) return false;
+        if (maximized && hasCaption) return false;
         return window.Left <= monitor.Left && window.Top <= monitor.Top
             && window.Right >= monitor.Right && window.Bottom >= monitor.Bottom;
     }
@@ -36,6 +41,7 @@ public static class FullscreenDetector
         // Só importa o monitor onde o Dock está (o principal).
         IntPtr primary = User32.MonitorFromPoint(new POINT { X = 0, Y = 0 }, User32.MONITOR_DEFAULTTOPRIMARY);
         if (mon != primary) return false;
-        return IsFullscreen(wr, mi.rcMonitor, User32.GetClassName(fg));
+        bool hasCaption = (User32.GetStyle(fg) & User32.WS_CAPTION) == User32.WS_CAPTION;
+        return IsFullscreen(wr, mi.rcMonitor, User32.GetClassName(fg), hasCaption, User32.IsZoomed(fg));
     }
 }
