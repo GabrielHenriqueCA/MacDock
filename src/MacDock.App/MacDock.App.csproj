@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- TFM com versão do Windows: habilita Windows.UI.Composition (blur com cantos arredondados). -->
+    <TargetFramework>net8.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- Só para o NotifyIcon da bandeja (faz parte do SDK, não é pacote NuGet). -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RootNamespace>MacDock.App</RootNamespace>
+    <AssemblyName>MacDock</AssemblyName>
+    <Product>MacDock</Product>
+    <!-- WPF lê o DPI (PerMonitorV2) do app.manifest; o aviso é do analisador do WinForms. -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Evita conflitos de nomes entre WinForms/System.Drawing e WPF. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="MenuBar\README.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MacDock.Core\MacDock.Core.csproj" />
+  </ItemGroup>
+
+</Project>

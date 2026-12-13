@@ -1,0 +1,46 @@
+<Window x:Class="MacDock.App.Dock.DockWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MacDock"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        ResizeMode="NoResize"
+        Focusable="False"
+        UseLayoutRounding="False">
+    <Canvas x:Name="Root">
+
+        <!-- Sombra suave: recortada para não escurecer o interior do painel. -->
+        <Canvas x:Name="ShadowHost" IsHitTestVisible="False">
+            <Border x:Name="ShadowShape" Background="Black" Opacity="0.32">
+                <Border.Effect>
+                    <BlurEffect Radius="22" KernelType="Gaussian" />
+                </Border.Effect>
+            </Border>
+        </Canvas>
+
+        <!-- Área quase invisível (alfa 1) que segura o mouse sobre os ícones ampliados. -->
+        <Rectangle x:Name="HoverZone" Fill="#01000000" Visibility="Collapsed" />
+
+        <!-- Tinta e borda fina por cima do blur da janela de fundo. -->
+        <Border x:Name="PanelBg" BorderThickness="1" />
+
+        <Canvas x:Name="ItemsLayer" IsHitTestVisible="False" />
+
+        <!-- Balão com o nome do app. -->
+        <Grid x:Name="Balloon" IsHitTestVisible="False" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="6" />
+            </Grid.RowDefinitions>
+            <Border CornerRadius="7" Padding="11,4,11,5" Background="#E62A2A2C" BorderBrush="#33FFFFFF" BorderThickness="1">
+                <TextBlock x:Name="LabelText" Foreground="#F2FFFFFF" FontSize="13"
+                           FontFamily="Segoe UI Variable Text, Segoe UI" TextOptions.TextFormattingMode="Display" />
+            </Border>
+            <Path Grid.Row="1" Data="M0,0 L6,6 L12,0 Z" Fill="#E62A2A2C" HorizontalAlignment="Center" Margin="0,-1,0,0" />
+        </Grid>
+    </Canvas>
+</Window>
