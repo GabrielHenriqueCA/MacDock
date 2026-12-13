@@ -51,6 +51,21 @@ public sealed class NativeTaskbar
     /// <summary>Estado a aplicar ao esconder: liga autohide e preserva o bit "sempre no topo".</summary>
     public static int HiddenState(int original) => (original & ABS_ALWAYSONTOP) | ABS_AUTOHIDE;
 
+    /// <summary>Estado ao desinstalar: barra sempre visível (sem autohide), preservando o resto.</summary>
+    public static int VisibleState(int current) => current & ~ABS_AUTOHIDE;
+
+    /// <summary>
+    /// Desinstalação: devolve o estado salvo e garante a barra visível mesmo se o "original" salvo
+    /// já era autohide (ex.: gravado depois de um desligamento com a barra oculta).
+    /// </summary>
+    public void RestoreVisible()
+    {
+        Restore();
+        int state = GetState();
+        if ((state & ABS_AUTOHIDE) != 0) SetState(VisibleState(state));
+        SetTrayWindowsVisible(true);
+    }
+
     public static int GetState()
     {
         var d = NewData();

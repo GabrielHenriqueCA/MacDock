@@ -23,5 +23,8 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/MacDock-*-win-x64.zip
+          files: |
+            dist/MacDock-Setup-*-win-x64.exe
+            dist/MacDock-*-win-x64.zip
+          fail_on_unmatched_files: true
           generate_release_notes: true

@@ -86,6 +86,10 @@ if (Get-ItemProperty -LiteralPath $run -Name MacDock -ErrorAction SilentlyContin
     Write-Host 'Removido do Iniciar com o Windows.'
 }
 
+# Entrada em Configurações > Apps (criada pelo MacDock-Setup.exe)
+$chaveApps = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MacDock'
+if (Test-Path -LiteralPath $chaveApps) { Remove-Item -LiteralPath $chaveApps -Recurse -Force }
+
 # 4. Atalho e pasta do programa
 if (Test-Path -LiteralPath $atalho) { Remove-Item -LiteralPath $atalho -Force }
 if (Test-Path -LiteralPath $pasta) {

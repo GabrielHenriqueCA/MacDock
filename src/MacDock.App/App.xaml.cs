@@ -2,9 +2,11 @@ using System.Runtime;
 using System.Windows;
 using System.Windows.Threading;
 using MacDock.App.Dock;
+using MacDock.App.Setup;
 using MacDock.App.Tray;
 using MacDock.Core.Pinned;
 using MacDock.Core.Settings;
+using MacDock.Core.Setup;
 using MacDock.Core.Shell;
 
 namespace MacDock.App;
@@ -16,10 +18,20 @@ public partial class App : Application
     private TrayIcon? _tray;
     private DockSettings? _settings;
     private SettingsStore? _store;
+    private EventWaitHandle? _quitEvent;
+    private RegisteredWaitHandle? _quitWait;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Instalador de dois cliques: exe baixado oferece instalar; --desinstalar remove tudo.
+        // Flags de teste (--teste-*, --listar-apps) e builds em bin\/obj\ seguem direto para o Dock.
+        if (Installer.HandleStartup(e.Args))
+        {
+            Shutdown();
+            return;
+        }
 
         if (e.Args.Contains("--listar-apps"))
         {
@@ -96,6 +108,15 @@ public partial class App : Application
             return;
         }
 
+        // O instalador (atualizar/desinstalar) pede para esta instância sair de forma limpa e devolver a barra.
+        _quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, InstallPlan.QuitEventName);
+        _quitWait = ThreadPool.RegisterWaitForSingleObject(_quitEvent, (_, _) =>
+            Dispatcher.BeginInvoke(() =>
+            {
+                Log.Write("Saindo a pedido do instalador.");
+                ExitApp();
+            }), null, Timeout.Infinite, executeOnlyOnce: true);
+
         DispatcherUnhandledException += OnUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
@@ -147,7 +168,7 @@ public partial class App : Application
                 store.Save(settings);
                 ApplyStartWithWindows();
             }),
-        }, ExitApp);
+        }, ExitApp, Installer.LaunchUninstaller);
 
         Log.Write($"MacDock iniciado. Fixados: {_settings.Pinned.Count}. Configurações: {_store.FilePath}");
 
@@ -191,6 +212,8 @@ public partial class App : Application
     {
         if (!_endingSession) _dock?.Shutdown(); // na sessão terminando já foi feito sem devolver a barra
         _tray?.Dispose();
+        _quitWait?.Unregister(null);
+        _quitEvent?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);
     }

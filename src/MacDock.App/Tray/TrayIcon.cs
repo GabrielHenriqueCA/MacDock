@@ -13,7 +13,7 @@ internal sealed class TrayIcon : IDisposable
     private readonly Forms.NotifyIcon _icon;
     private readonly Drawing.Icon _image;
 
-    public TrayIcon(IEnumerable<TrayToggle> toggles, Action onExit)
+    public TrayIcon(IEnumerable<TrayToggle> toggles, Action onExit, Action onUninstall)
     {
         _image = CreateIcon();
         var menu = new Forms.ContextMenuStrip();
@@ -38,6 +38,9 @@ internal sealed class TrayIcon : IDisposable
         }
 
         menu.Items.Add(new Forms.ToolStripSeparator());
+        var uninstall = new Forms.ToolStripMenuItem("Desinstalar o MacDock");
+        uninstall.Click += (_, _) => onUninstall();
+        menu.Items.Add(uninstall);
         var exit = new Forms.ToolStripMenuItem("Sair do MacDock");
         exit.Click += (_, _) => onExit();
         menu.Items.Add(exit);

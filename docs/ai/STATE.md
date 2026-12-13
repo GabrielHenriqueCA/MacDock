@@ -1,6 +1,6 @@
 # Estado do MacDock
 
-Atualizado em 2026-12-13 (rodada 2: interface macOS, substituir a barra, iniciar com o Windows).
+Atualizado em 2026-12-13 (rodada 3b: instalador de dois cliques).
 
 ## Feito
 
@@ -95,6 +95,31 @@ Atualizado em 2026-12-13 (rodada 2: interface macOS, substituir a barra, iniciar
 - `Restore-Taskbar.ps1` só importa os 4 `.reg` conhecidos e só chaves da barra em HKCU; destino dos fixados fixo.
 - `Backup-Taskbar.ps1` não grava mais nome do computador nem do usuário.
 - `NativeTaskbar` e `DockSettings` endurecidos contra estado salvo inválido (testes em `Round2Tests`).
+
+### Rodada 3b: instalador de dois cliques
+- O próprio `MacDock.exe` (single-file autocontido) se instala: fora de `%LOCALAPPDATA%\Programs\MacDock` e fora
+  de `bin\`/`obj\` ele mostra "Instalar o MacDock?" (ou "Atualizar") com aviso sobre a barra do Windows.
+  Lógica pura em `src/MacDock.Core/Setup/InstallPlan.cs` (testes em `InstallPlanTests`), UI e efeitos em
+  `src/MacDock.App/Setup/Installer.cs`, chamado no início de `App.OnStartup`. Flags `--teste-*` e `--listar-apps`
+  não instalam.
+- Instalar: pede para a instância aberta sair pelo evento `Local\MacDock.Quit` (versões antigas sem o evento são
+  encerradas após 8 s se forem a cópia instalada), copia o exe, tira o `Zone.Identifier`, apaga dlls de
+  instalações antigas, cria `MacDock.lnk` no Menu Iniciar (IShellLinkW), registra
+  `HKCU\...\Uninstall\MacDock` e abre a cópia instalada. Tudo em HKCU.
+- `--desinstalar` (Configurações > Apps ou bandeja > Desinstalar o MacDock): confirma, fecha o Dock, devolve a
+  barra e desliga o autohide (`NativeTaskbar.RestoreVisible`), remove Run, atalho e chave Uninstall, pergunta
+  sobre os dados e agenda `rmdir` só da pasta de instalação validada. `--silencioso` e `--apagar-dados` para
+  uso sem perguntas.
+- `build/Package.ps1` gera também `dist/MacDock-Setup-<versao>-win-x64.exe`; `release.yml` anexa Setup e zip.
+  `ci.yml` disparava só em `main` (a branch é `master`): corrigido.
+- Verificado nesta máquina: Setup a partir de `dist/` atualizou a instalação antiga (multi-dll) e depois
+  instalou do zero: pasta só com `MacDock.exe`, atalho, chave Uninstall (aparece em `Get-Package -ProviderName
+  Programs`), Run, Dock aberto (print). `--desinstalar`: tudo removido, ABM_GETSTATE=0, Shell_TrayWnd visível,
+  configurações mantidas ao responder Não. Reinstalado no fim. 157 testes.
+- Incidente no teste: na primeira desinstalação os cliques automáticos falharam (botões de MessageBox Win32
+  aparecem como Pane sem padrão Invoke no UIA) e as perguntas foram respondidas "Sim" na tela; as
+  configurações de `%APPDATA%\MacDock` foram apagadas e recriadas com os padrões (os 2 fixados foram
+  reimportados). Para clicar em MessageBox nos testes, usar BM_CLICK no HWND do botão.
 
 ## Verificado na máquina de desenvolvimento (2026-12-13)
 

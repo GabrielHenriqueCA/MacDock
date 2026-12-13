@@ -1,6 +1,7 @@
 ﻿<#
 .SYNOPSIS
-  Gera dist\MacDock-<versao>-win-x64.zip (exe autocontido + scripts de instalação + LEIAME).
+  Gera dist\MacDock-Setup-<versao>-win-x64.exe (instalador de dois cliques: o próprio exe único, que
+  se instala sozinho) e dist\MacDock-<versao>-win-x64.zip (exe + scripts de instalação + LEIAME).
 #>
 [CmdletBinding()]
 param([string]$Configuration = 'Release')
@@ -16,6 +17,7 @@ if (-not $versao) { throw 'Version não encontrada no csproj.' }
 $dist  = Join-Path $raiz 'dist'
 $stage = Join-Path $dist 'pacote'
 $zip   = Join-Path $dist "MacDock-$versao-win-x64.zip"
+$setup = Join-Path $dist "MacDock-Setup-$versao-win-x64.exe"
 if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
@@ -25,6 +27,8 @@ dotnet publish $csproj -c $Configuration -r win-x64 --self-contained true `
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish falhou ($LASTEXITCODE)." }
 
 Copy-Item -LiteralPath (Join-Path $pub 'MacDock.exe') -Destination $stage
+# Instalador de dois cliques: o mesmo exe; fora de %LOCALAPPDATA%\Programs\MacDock ele oferece instalar.
+Copy-Item -LiteralPath (Join-Path $pub 'MacDock.exe') -Destination $setup
 Copy-Item -LiteralPath (Join-Path $raiz 'installer\Install-MacDock.ps1') -Destination $stage
 Copy-Item -LiteralPath (Join-Path $raiz 'installer\Uninstall-MacDock.ps1') -Destination $stage
 
@@ -32,6 +36,8 @@ Copy-Item -LiteralPath (Join-Path $raiz 'installer\Uninstall-MacDock.ps1') -Dest
 MacDock $versao (Windows 11 x64)
 
 INSTALAR
+Mais simples: de dois cliques no MacDock.exe e clique em Instalar.
+Alternativa avancada (PowerShell):
 1. Extraia TODO o zip numa pasta.
 2. Botao direito em Install-MacDock.ps1 > Executar com PowerShell.
    (ou: powershell -ExecutionPolicy Bypass -File Install-MacDock.ps1)
@@ -43,6 +49,8 @@ clique em "Mais informacoes" > "Executar assim mesmo". Voce tambem pode clicar c
 botao direito no zip > Propriedades > marcar "Desbloquear" antes de extrair.
 
 DESINSTALAR
+Configuracoes > Apps > MacDock > Desinstalar, ou bandeja > Desinstalar o MacDock.
+Pelo PowerShell:
 powershell -ExecutionPolicy Bypass -File Uninstall-MacDock.ps1
 (acrescente -RemoverDados para apagar tambem configuracoes e cache)
 
@@ -54,4 +62,6 @@ Licenca MIT. Codigo e documentacao: ver o README do repositorio.
 
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
 Remove-Item -LiteralPath $stage, $pub -Recurse -Force
-Write-Host "Gerado: $zip ($([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB)"
+foreach ($f in @($setup, $zip)) {
+    Write-Host "Gerado: $f ($([math]::Round((Get-Item -LiteralPath $f).Length / 1MB, 1)) MB)"
+}
