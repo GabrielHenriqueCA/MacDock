@@ -1,19 +1,68 @@
 # MacDock
 
-Dock estilo macOS que substitui a barra de tarefas do Windows 11, em C# WPF (.NET 8), só com APIs
-públicas do Win32/DWM (sem serviço, driver ou injeção de DLL no Explorer). A barra de menu ainda não
-foi feita (pasta `src/MacDock.App/MenuBar/` reservada).
+**English summary:** MacDock is a macOS-style Dock that replaces the Windows 11 taskbar. It is written in
+C# (WPF, .NET 8) and uses only public Win32/DWM APIs (no service, driver or DLL injection). Download the
+zip from the Releases page, extract it, and run `Install-MacDock.ps1` (no admin rights needed). Windows 11
+x64 only. The exe is unsigned, so SmartScreen may warn you. MIT licensed. The rest of this README is in
+Portuguese (Brazil).
+
+## O que é
+
+Um Dock estilo macOS para o Windows 11: ícones ampliados ao passar o mouse, Launchpad em tela cheia,
+seletor de janelas com miniaturas ao vivo e vidro desfocado. Ele esconde a barra de tarefas nativa
+enquanto roda e a devolve ao sair. Feito só com APIs públicas do Win32/DWM.
+
+![MacDock](docs/img/dock.png)
+
+<!-- Placeholder: coloque um print em docs/img/dock.png -->
 
 ## Requisitos
 
-- Windows 11 (testado na build Insider 26300)
-- .NET 8 SDK (para compilar) ou .NET 8 Desktop Runtime (para rodar)
+- Windows 11 x64
+- Nenhum .NET para instalar: o pacote da Release já traz tudo (autocontido)
 
-Nada é instalado globalmente. O único pacote NuGet é o xUnit, no projeto de testes.
-O App usa o TFM `net8.0-windows10.0.22621.0` para ter acesso à Windows.UI.Composition
-(a projeção do Windows SDK vem junto com o .NET SDK).
+## Instalação
 
-## Compilar, testar e rodar
+1. Baixe `MacDock-<versão>-win-x64.zip` na página de **Releases** do repositório.
+2. Extraia o zip inteiro numa pasta.
+3. Clique com o botão direito em `Install-MacDock.ps1` > **Executar com o PowerShell**.
+   Ou, num terminal dentro da pasta extraída:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File Install-MacDock.ps1
+   ```
+
+Não precisa de administrador. O script copia o `MacDock.exe` para `%LOCALAPPDATA%\Programs\MacDock`,
+cria um atalho no Menu Iniciar e abre o app. Na primeira abertura o MacDock se registra para iniciar com o
+Windows (dá para desligar no ícone da bandeja, em **Iniciar com o Windows**).
+
+### Aviso do SmartScreen
+
+O `MacDock.exe` **não é assinado digitalmente**, então o Windows pode mostrar "O Windows protegeu o seu
+PC". Para continuar: clique em **Mais informações** > **Executar assim mesmo**. Se o PowerShell reclamar
+de bloqueio do arquivo, clique com o botão direito no zip > **Propriedades** > marque **Desbloquear**
+antes de extrair. O código é aberto: você pode compilar o seu próprio exe (veja abaixo).
+
+## Desinstalar
+
+Na pasta extraída (ou em `%LOCALAPPDATA%\Programs\MacDock`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File Uninstall-MacDock.ps1
+```
+
+Ele fecha o MacDock, devolve a barra do Windows, remove o início automático, o atalho e a pasta do
+programa. Com `-RemoverDados` também apaga `%APPDATA%\MacDock` (configurações) e
+`%LOCALAPPDATA%\MacDock` (cache de ícones e log); sem o parâmetro, ele pergunta.
+
+## Se a barra do Windows não voltar
+
+Pressione **Ctrl+Shift+Esc** > **Executar nova tarefa** > digite `explorer.exe` > Enter. Se ela continuar
+oculta, rode o `Uninstall-MacDock.ps1` (ele desliga o ocultar automático e mostra a barra) ou, com o
+MacDock aberto, desligue **Esconder a barra do Windows** na bandeja.
+
+## Compilar do código
+
+Precisa do .NET 8 SDK.
 
 ```powershell
 dotnet build MacDock.sln -c Release
@@ -21,20 +70,19 @@ dotnet test MacDock.sln -c Release
 dotnet run --project src/MacDock.App -c Release
 ```
 
-## Instalar (iniciar com o Windows)
+Gerar o pacote de distribuição (exe único autocontido + instaladores + LEIAME) em
+`dist/MacDock-<versão>-win-x64.zip`:
 
 ```powershell
-dotnet publish src/MacDock.App -c Release -r win-x64 --self-contained false -p:PublishReadyToRun=true -o "$env:LOCALAPPDATA\Programs\MacDock"
-& "$env:LOCALAPPDATA\Programs\MacDock\MacDock.exe"
+powershell -ExecutionPolicy Bypass -File build/Package.ps1
 ```
 
-Quando roda fora de `bin\`/`obj\`, o MacDock se registra em
-`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (valor `MacDock`). Desligue pela bandeja em
-**Iniciar com o Windows**. Antes de publicar de novo, feche o MacDock (arquivo em uso).
+Para lançar uma versão no GitHub, ajuste `Version` em `src/MacDock.App/MacDock.App.csproj`, crie e envie
+a tag `v<versão>`: o workflow `release.yml` roda os testes e anexa o zip à Release. O App usa o TFM
+`net8.0-windows10.0.22621.0` para ter acesso à Windows.UI.Composition. O único pacote NuGet é o xUnit.
 
-Para sair: ícone do MacDock na bandeja > **Sair do MacDock** (a barra do Windows volta).
-Ao desligar ou reiniciar o PC, a barra do Windows continua oculta para o próximo login já abrir só
-com o Dock.
+Para sair do app: ícone na bandeja > **Sair do MacDock** (a barra do Windows volta). Ao desligar ou
+reiniciar o PC, a barra continua oculta para o próximo login já abrir só com o Dock.
 
 ## Estrutura
 
@@ -53,10 +101,10 @@ src/MacDock.App/           app WPF (ponto de entrada)
   Tray/                    ícone na bandeja
   MenuBar/                 reservado
 tests/MacDock.Core.Tests/  xUnit da lógica pura
+installer/                 Install-MacDock.ps1 e Uninstall-MacDock.ps1
+build/Package.ps1          gera dist/MacDock-<versao>-win-x64.zip
 docs/ai/STATE.md           estado atual e pendências
 ```
-
-`scripts/` é mantido por outro agente; ver `docs/scripts.md`.
 
 ## Como funciona
 
@@ -119,6 +167,6 @@ Log: `%APPDATA%\MacDock\macdock.log`. Diagnóstico: `MACDOCK_DEBUG=1` (contadore
 cursor simulado; grava fps, travadas e CPU no log) e `--teste-fluidez-launchpad` (troca páginas e mede). `--listar-apps` grava a lista em
 `%APPDATA%\MacDock\apps.txt`.
 
-## Se a barra do Windows não voltar
+## Licença
 
-Abra e feche o MacDock pela bandeja, ou desligue **Esconder a barra do Windows** na bandeja.
+MIT, veja [LICENSE](LICENSE).

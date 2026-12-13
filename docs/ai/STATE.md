@@ -74,6 +74,21 @@ Atualizado em 2026-12-13 (rodada 2: interface macOS, substituir a barra, iniciar
   em autohide, coerente com o AbmState=1 salvo.
 - Nota no Micélio: `10 Projetos/MacDock.md`, link em Micélio.md.
 
+### Rodada 3: distribuição (sem commit/push)
+- csproj: Version 1.0.0, Company/Authors "MacDock contributors", Description; com `PublishSingleFile=true`
+  liga compressão do exe e ReadyToRun (235 MB -> ~90 MB; zip ~80 MB). TFM não precisou mudar.
+- `installer/Install-MacDock.ps1` (copia para `%LOCALAPPDATA%\Programs\MacDock`, atalho no Menu Iniciar, abre)
+  e `Uninstall-MacDock.ps1` (fecha, ABM_SETSTATE sem autohide + SW_SHOW nas bandejas, remove Run `MacDock`,
+  atalho, pasta; `-RemoverDados` ou pergunta). Salvos com BOM UTF-8 (PowerShell 5.1 lê acentos certo).
+- `build/Package.ps1` gera `dist/MacDock-1.0.0-win-x64.zip` (dist/ no .gitignore).
+- `.github/workflows/ci.yml` (build+test em push/PR) e `release.yml` (tag `v*`: test, Package.ps1, Release). LICENSE MIT.
+- README reescrito para o público geral (resumo em inglês, instalação, SmartScreen, desinstalar).
+- Verificado: 117 testes passando; zip extraído roda `--listar-apps` (111 apps em apps.txt) sem depender do SDK;
+  YAML dos workflows carrega; scripts sem erro de sintaxe.
+- NÃO verificado: Install/Uninstall de ponta a ponta (a máquina do Gabs tem o MacDock real instalado e rodando; o
+  teste o fecharia e apagaria). Rodar numa VM/conta limpa antes de publicar. Falta `docs/img/dock.png` (print).
+- A política de execução padrão bloqueia `powershell -File x.ps1`; o README manda usar `-ExecutionPolicy Bypass`.
+
 ## Verificado na máquina do Gabs (2026-12-13)
 
 - Build Release sem avisos; `dotnet test`: 91/91.

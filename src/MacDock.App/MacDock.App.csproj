@@ -14,6 +14,15 @@
     <RootNamespace>MacDock.App</RootNamespace>
     <AssemblyName>MacDock</AssemblyName>
     <Product>MacDock</Product>
+    <Company>MacDock contributors</Company>
+    <Authors>MacDock contributors</Authors>
+    <Copyright>Copyright (c) MacDock contributors. Licença MIT.</Copyright>
+    <Description>Dock estilo macOS que substitui a barra de tarefas do Windows 11.</Description>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <!-- Sem o hash do commit no fim da versão. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- WPF lê o DPI (PerMonitorV2) do app.manifest; o aviso é do analisador do WinForms. -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
     <!-- Leve e rápido para ficar sempre aberto: GC de estação sem thread de fundo, PGO, só pt-BR/en. -->
@@ -21,6 +30,13 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <TieredPGO>true</TieredPGO>
     <SatelliteResourceLanguages>pt-BR;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- Publicação autocontida (win-x64): exe único comprimido (235 MB -> ~90 MB), pré-compilado para abrir rápido. -->
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <DebugType>none</DebugType>
   </PropertyGroup>
 
   <ItemGroup>

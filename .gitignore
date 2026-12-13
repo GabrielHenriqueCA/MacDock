@@ -35,3 +35,8 @@ packages/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+## Empacotamento
+dist/
+scripts/backup/
+*.log
