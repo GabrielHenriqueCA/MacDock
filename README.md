@@ -90,6 +90,8 @@ docs/ai/STATE.md           estado atual e pendências
 - **Desempenho (medido num monitor de 360 Hz):** ocioso usa cerca de 0,5% de um núcleo e 68 MB de
   memória privada. A ampliação roda a ~183 fps sem travadas acima de 25 ms; o Launchpad troca de
   página a ~300 fps (janela opaca na GPU, papel de parede desfocado uma vez só). Ícones de apps novos são extraídos em outra thread, então abrir um app não trava o pulo.
+  Ícones do Launchpad ficam em cache em `%LOCALAPPDATA%\MacDock\icones` e são carregados logo depois
+  de o Dock abrir (111 ícones em ~37 ms). Ao sair da tela cheia o Dock volta na hora.
   Para gastar menos CPU durante animações, use `MaxFps` (ex.: 120).
 
 ## Configurações
