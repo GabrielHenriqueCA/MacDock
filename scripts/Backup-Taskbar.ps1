@@ -64,7 +64,7 @@ foreach ($c in $chaves) {
 
 # Copia os atalhos fixados
 $fixados = [ordered]@{
-    origem   = $pastaFixados
+    origem   = '%APPDATA%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'
     pasta    = $null
     arquivos = @()
     copiou   = $false
@@ -82,9 +82,8 @@ if (Test-Path -LiteralPath $pastaFixados) {
 
 # Manifesto
 $manifest = [ordered]@{
+    # Sem nome do computador nem do usuário: o backup pode acabar copiado ou compartilhado.
     criadoEm   = (Get-Date).ToString('o')
-    computador = $env:COMPUTERNAME
-    usuario    = $env:USERNAME
     versaoOS   = [Environment]::OSVersion.Version.ToString()
     somenteHKCU = $true
     registro   = $itensReg

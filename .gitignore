@@ -38,5 +38,25 @@ desktop.ini
 
 ## Empacotamento
 dist/
+
+## Dados pessoais (nunca publicar)
+# Backups da barra de tarefas: .reg do registro do usuário, atalhos fixados e manifest.json
 scripts/backup/
+# Logs e listas de diagnóstico do app (%APPDATA%\MacDock copiados para cá por engano)
 *.log
+apps.txt
+macdock-bench.json
+native-taskbar.json
+# Configurações de usuário do MacDock (as do projeto .NET ficam em *.json dentro de src/)
+/settings.json
+**/MacDock/settings.json
+# Worktrees locais de agentes
+.peba-worktrees/
+# Segredos e certificados
+*.pfx
+*.snk
+*.pem
+*.p12
+*.key
+.env
+.env.*

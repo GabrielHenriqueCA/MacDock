@@ -92,7 +92,7 @@ public sealed class DockSettings
         }
         if (Version < 4)
         {
-            // v4: pedido do Gabs: maximizar (ex.: Edge) não esconde o Dock; só tela cheia esconde.
+            // v4: maximizar (ex.: Edge) não esconde o Dock; só tela cheia esconde.
             AutoHide = false;
             ReserveScreenSpace = false;
             Version = 4;

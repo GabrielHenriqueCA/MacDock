@@ -36,13 +36,31 @@ if (-not (Test-Path -LiteralPath (Join-Path $BackupPath 'manifest.json'))) {
 Write-Host "Restaurando de: $BackupPath"
 $manifest = Get-Content -LiteralPath (Join-Path $BackupPath 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 
-# 1) Importa os .reg (só aceita arquivos do manifesto e recusa qualquer HKLM)
+# 1) Importa os .reg (só os nomes conhecidos, dentro da pasta do backup, e só chaves HKCU da barra)
+$regPermitidos = @('Advanced.reg', 'StuckRects3.reg', 'Taskband.reg', 'Search.reg')
+$prefixosPermitidos = @(
+    'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced',
+    'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\StuckRects3',
+    'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband',
+    'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search'
+)
 foreach ($item in $manifest.registro) {
     if (-not $item.exportou -or -not $item.arquivo) { Write-Warning "Pulando $($item.nome): não foi exportado no backup."; continue }
-    $reg = Join-Path $BackupPath $item.arquivo
+    # O manifest.json é editável: nada de caminho (..\, C:\...), só o nome de arquivo esperado
+    $nomeReg = Split-Path -Leaf ([string]$item.arquivo)
+    if ($nomeReg -ne [string]$item.arquivo -or $regPermitidos -notcontains $nomeReg) {
+        Write-Warning "Recusado (nome inesperado no manifest): $($item.arquivo)"; continue
+    }
+    $reg = Join-Path $BackupPath $nomeReg
     if (-not (Test-Path -LiteralPath $reg)) { Write-Warning "Arquivo ausente: $reg"; continue }
-    if (Select-String -LiteralPath $reg -Pattern '^\[HKEY_LOCAL_MACHINE' -Quiet) {
-        Write-Warning "Recusado (contém HKLM): $reg"; continue
+    # Toda chave do .reg precisa estar sob uma das chaves da barra em HKCU (recusa HKLM, HKCR, HKU etc.)
+    $chavesReg = @(Select-String -LiteralPath $reg -Pattern '^\[-?(.+)\]\s*$' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+    $foraDoEscopo = @($chavesReg | Where-Object {
+        $k = $_
+        -not ($prefixosPermitidos | Where-Object { $k -eq $_ -or $k.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) })
+    })
+    if ($foraDoEscopo.Count -gt 0) {
+        Write-Warning "Recusado (chave fora da barra de tarefas em HKCU: $($foraDoEscopo[0])): $reg"; continue
     }
     $ErrorActionPreference = 'Continue'
     & reg.exe import $reg 2>&1 | Out-Null
@@ -55,8 +73,10 @@ foreach ($item in $manifest.registro) {
 # 2) Restaura os atalhos fixados
 $fx = $manifest.atalhosFixados
 if ($fx.copiou -and $fx.pasta) {
-    $origem  = Join-Path $BackupPath $fx.pasta
-    $destino = $fx.origem
+    # Origem fixa (pasta TaskBar do backup) e destino fixo (pasta de fixados do usuário atual):
+    # não confia em caminhos gravados no manifest.json, que podem ter sido editados.
+    $origem  = Join-Path $BackupPath 'TaskBar'
+    $destino = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'
     if (Test-Path -LiteralPath $origem) {
         if (-not (Test-Path -LiteralPath $destino)) { New-Item -ItemType Directory -Path $destino -Force | Out-Null }
         Copy-Item -Path (Join-Path $origem '*') -Destination $destino -Recurse -Force

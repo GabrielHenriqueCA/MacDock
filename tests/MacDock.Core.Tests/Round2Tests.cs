@@ -223,11 +223,11 @@ public class AppsCatalogTests
     [InlineData("Serviços", @"C:\WINDOWS\system32\services.msc", false)]
     [InlineData("Linha de comandos", @"C:\WINDOWS\system32\cmd.exe", false)]
     [InlineData("Executar", "::{2559A1F3-21D7-11D4-BDAF-00C04F60B9F0}", false)]
-    [InlineData("Python 3.14", @"C:\Users\x\AppData\Local\Python\python.exe", false)]
+    [InlineData("Python 3.14", @"C:\Perfil\AppData\Local\Python\python.exe", false)]
     [InlineData("Node.js", @"C:\Program Files\nodejs\node.exe", false)]
     [InlineData("Check for FxSound updates", @"C:\Program Files\FxSound\updater.exe", false)]
     [InlineData("Gestor de Tarefas", @"C:\WINDOWS\system32\taskmgr.exe", true)]
-    [InlineData("Discord", @"C:\Users\x\AppData\Local\Discord\Discord.exe", true)]
+    [InlineData("Discord", @"C:\Perfil\AppData\Local\Discord\Discord.exe", true)]
     [InlineData("Wallpaper Engine", "steam://rungameid/431960", true)]
     public void SoAppsInstalados_SemFerramentasDoSistema(string name, string target, bool expected)
         => Assert.Equal(expected, AppsCatalog.IsLaunchable(new AppEntry(name, "x", null, target), @"C:\Windows"));
@@ -295,7 +295,7 @@ public class NativeTaskbarAndStartupTests
         => Assert.Equal(expected, NativeTaskbar.HiddenState(original));
 
     [Theory]
-    [InlineData(@"C:\Users\x\AppData\Local\Programs\MacDock\MacDock.exe", true)]
+    [InlineData(@"C:\Perfil\AppData\Local\Programs\MacDock\MacDock.exe", true)]
     [InlineData(@"C:\proj\src\MacDock.App\bin\Release\net8.0-windows10.0.22621.0\MacDock.exe", false)]
     [InlineData("", false)]
     public void SoRegistraPastaInstalada(string path, bool expected)

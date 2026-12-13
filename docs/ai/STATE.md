@@ -42,7 +42,7 @@ Atualizado em 2026-12-13 (rodada 2: interface macOS, substituir a barra, iniciar
   (prints); `--teste-launchpad` mostra a grade com fundo desfocado; 108 testes passando.
 
 ### Rodada 2c (fluidez e otimização), medido com --teste-fluidez
-- Monitor do Gabs é 360 Hz. Janela layered do WPF limita a ~186 fps; custo é o pipeline do WPF
+- Monitor de teste é 360 Hz. Janela layered do WPF limita a ~186 fps; custo é o pipeline do WPF
   (~3 ms de CPU por quadro), não a cópia da janela (teste com janela opaca: 350 fps, mesma CPU/quadro).
 - Dock: janela só do tamanho do Dock (704 DIPs em vez de 1920), ícones posicionados por MatrixTransform
   (sem layout por quadro), geometrias da sombra reaproveitadas, ícones novos extraídos em thread STA de
@@ -72,7 +72,6 @@ Atualizado em 2026-12-13 (rodada 2: interface macOS, substituir a barra, iniciar
   não restaura antes de esconder; assim o login já começa sem a barra e sem piscar. Sair pela bandeja devolve.
   Aberto pelo comando do Run: pronto em 1,2 s. O backup do outro agente (2026-12-12 22:25) já mostra a barra
   em autohide, coerente com o AbmState=1 salvo.
-- Nota no Micélio: `10 Projetos/MacDock.md`, link em Micélio.md.
 
 ### Rodada 3: distribuição (sem commit/push)
 - csproj: Version 1.0.0, Company/Authors "MacDock contributors", Description; com `PublishSingleFile=true`
@@ -85,29 +84,37 @@ Atualizado em 2026-12-13 (rodada 2: interface macOS, substituir a barra, iniciar
 - README reescrito para o público geral (resumo em inglês, instalação, SmartScreen, desinstalar).
 - Verificado: 117 testes passando; zip extraído roda `--listar-apps` (111 apps em apps.txt) sem depender do SDK;
   YAML dos workflows carrega; scripts sem erro de sintaxe.
-- NÃO verificado: Install/Uninstall de ponta a ponta (a máquina do Gabs tem o MacDock real instalado e rodando; o
+- NÃO verificado: Install/Uninstall de ponta a ponta (a máquina de desenvolvimento tem o MacDock real instalado e rodando; o
   teste o fecharia e apagaria). Rodar numa VM/conta limpa antes de publicar. Falta `docs/img/dock.png` (print).
 - A política de execução padrão bloqueia `powershell -File x.ps1`; o README manda usar `-ExecutionPolicy Bypass`.
 
-## Verificado na máquina do Gabs (2026-12-13)
+### Rodada 3a: auditoria de segurança e privacidade
+- Relatório completo em `docs/SECURITY-AUDIT.md`. Sem segredos nos arquivos nem no histórico.
+- Removidos dados pessoais (nome, caminhos absolutos) de docs e scripts; scripts usam `$PSScriptRoot`.
+- `.gitignore`: `scripts/backup/`, logs, `apps.txt`, `settings.json` de usuário, `.peba-worktrees/`, certificados, `.env*`.
+- `Restore-Taskbar.ps1` só importa os 4 `.reg` conhecidos e só chaves da barra em HKCU; destino dos fixados fixo.
+- `Backup-Taskbar.ps1` não grava mais nome do computador nem do usuário.
+- `NativeTaskbar` e `DockSettings` endurecidos contra estado salvo inválido (testes em `Round2Tests`).
+
+## Verificado na máquina de desenvolvimento (2026-12-13)
 
 - Build Release sem avisos; `dotnet test`: 91/91.
 - Versão instalada: barra nativa visível=False, ABM_GETSTATE=1, área de trabalho 0,0,1920,1020.
-- Print: ícones uniformes (Explorador e Edge em placa, Peba recortado), Launchpad em 2º, Dock menor.
+- Print: ícones uniformes (Explorador e Edge em placa, ícone quadrado recortado), Launchpad em 2º, Dock menor.
 - `--teste-seletor`: seletor com as 2 janelas do Terminal e miniaturas ao vivo (print).
 - `--listar-apps`: 156 apps em 577 ms, nomes em português.
 - Ocioso: 125 ms de CPU em 20 s (~0,6% de um núcleo), 72 MB privados.
 
 ## Não verificado interativamente
 
-Para não mexer no mouse do Gabs: visual do Launchpad aberto, menus e submenu, vídeo real em tela
+Para não mexer no mouse do dono da máquina: visual do Launchpad aberto, menus e submenu, vídeo real em tela
 cheia, fixar pelo menu Iniciar, arrastar com o Launchpad entre fixados, início após reiniciar.
 
 ## Decisões e descobertas
 
 - Nesta build (26300) o blur do DWM ignora SetWindowRgn: daí a janela de fundo com Composition.
-- `EnableTransparency = 0` no Windows do Gabs: sem blur, vidro translúcido; troca sozinho.
-- Esconder a barra é feito pelo app (pedido do Gabs na rodada 2), sem tocar em `scripts/`.
+- `EnableTransparency = 0` no Windows de teste: sem blur, vidro translúcido; troca sozinho.
+- Esconder a barra é feito pelo app (pedido da rodada 2), sem tocar em `scripts/`.
 - Matar o processo com taskkill /F pula a restauração; a próxima abertura recupera pelo json.
 - Nunca enviar WM_CLOSE para janela achada por "foreground" em scripts de teste (incidente com o Edge).
 

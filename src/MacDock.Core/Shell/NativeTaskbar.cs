@@ -117,7 +117,9 @@ public sealed class NativeTaskbar
         try
         {
             if (!File.Exists(_statePath)) return null;
-            return JsonSerializer.Deserialize<SavedState>(File.ReadAllText(_statePath))?.AbmState;
+            // O arquivo fica em %APPDATA% e pode ser editado: só os bits válidos de ABM_SETSTATE passam.
+            int? state = JsonSerializer.Deserialize<SavedState>(File.ReadAllText(_statePath))?.AbmState;
+            return state & (ABS_AUTOHIDE | ABS_ALWAYSONTOP);
         }
         catch (Exception ex) when (ex is IOException or JsonException)
         {
