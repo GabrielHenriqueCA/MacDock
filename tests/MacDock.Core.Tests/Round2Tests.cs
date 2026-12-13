@@ -112,6 +112,19 @@ public class SettingsMigrationTests
         Assert.Equal(3, s.Version);
     }
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(-5, 0)]
+    [InlineData(10, 30)]
+    [InlineData(120, 120)]
+    [InlineData(5000, 1000)]
+    public void LimiteDeQuadros_Normaliza(int given, int expected)
+    {
+        var s = new DockSettings { MaxFps = given };
+        s.Normalize();
+        Assert.Equal(expected, s.MaxFps);
+    }
+
     [Fact]
     public void V3_RespeitaEscolhaDoUsuario()
     {

@@ -41,6 +41,18 @@ Atualizado em 2026-12-13 (rodada 2: interface macOS, substituir a barra, iniciar
 - Verificado: work area 0,0,1920,1080; janela maximizada de teste escondeu o Dock e ele voltou ao fechar
   (prints); `--teste-launchpad` mostra a grade com fundo desfocado; 108 testes passando.
 
+### Rodada 2c (fluidez e otimização), medido com --teste-fluidez
+- Monitor do Gabs é 360 Hz. Janela layered do WPF limita a ~186 fps; custo é o pipeline do WPF
+  (~3 ms de CPU por quadro), não a cópia da janela (teste com janela opaca: 350 fps, mesma CPU/quadro).
+- Dock: janela só do tamanho do Dock (704 DIPs em vez de 1920), ícones posicionados por MatrixTransform
+  (sem layout por quadro), geometrias da sombra reaproveitadas, ícones novos extraídos em thread STA de
+  fundo (extração custava 15 a 70 ms na UI), esconder automático no vsync (antes timer de 15 ms).
+  Resultado: 0 travadas >25 ms (antes 1 por varredura), CPU na ampliação ~57% de um núcleo (antes ~63%).
+- Launchpad: janela opaca (antes layered 1920x1080) com fade sobre foto da tela (BitBlt), cloak até o 1º
+  quadro, sem DropShadow por rótulo (~140 efeitos), páginas com BitmapCache, desfoque do papel de parede
+  feito uma vez em 480 px. Troca de página: 83 → 167 fps, travadas 29 → 4.
+- `MaxFps` em settings (0 = sem limite). Ocioso: 0,5% de um núcleo, 68 MB privados.
+
 ## Verificado na máquina do Gabs (2026-12-13)
 
 - Build Release sem avisos; `dotnet test`: 91/91.

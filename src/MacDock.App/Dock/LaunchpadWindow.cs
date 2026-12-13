@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using MacDock.Core.Icons;
 using MacDock.Core.Native;
@@ -54,12 +55,14 @@ internal sealed class LaunchpadWindow : Window
         _dark = dark;
 
         WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
+        // Janela opaca (não layered): o WPF desenha direto na GPU, sem copiar 1920x1080 pela CPU a
+        // cada quadro. O "fade" sobre a área de trabalho é feito com uma foto da tela (_snapshot).
+        AllowsTransparency = false;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
         Topmost = true;
         Title = "Launchpad";
-        Background = new SolidColorBrush(Color.FromArgb(0xF2, 0x10, 0x10, 0x14));
+        Background = new SolidColorBrush(Color.FromRgb(0x10, 0x10, 0x14));
         FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
 
         _content.RenderTransform = _zoom;
@@ -69,10 +72,13 @@ internal sealed class LaunchpadWindow : Window
         _content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         // Fundo do macOS: papel de parede desfocado e escurecido (não depende dos efeitos de transparência).
-        _wallpaper = new Image { Stretch = Stretch.UniformToFill, IsHitTestVisible = false, Margin = new Thickness(-60) };
-        _wallpaper.Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 48, KernelType = System.Windows.Media.Effects.KernelType.Gaussian };
+        // O desfoque é feito uma vez numa imagem pequena (ver RefreshWallpaper), não a cada quadro.
+        _wallpaper = new Image { Stretch = Stretch.UniformToFill, IsHitTestVisible = false };
+        RenderOptions.SetBitmapScalingMode(_wallpaper, BitmapScalingMode.Linear);
         var dim = new Border { Background = new SolidColorBrush(Color.FromArgb(0x80, 0x00, 0x00, 0x00)), IsHitTestVisible = false };
-        Content = new Grid { ClipToBounds = true, Children = { _wallpaper, dim, _content } };
+        _scene = new Grid { Children = { _wallpaper, dim, _content } };
+        _snapshot = new Image { Stretch = Stretch.Fill, IsHitTestVisible = false };
+        Content = new Grid { ClipToBounds = true, Children = { _snapshot, _scene } };
 
         // Busca (como no macOS: campo pequeno no topo, já com foco).
         _search = new TextBox
@@ -151,7 +157,75 @@ internal sealed class LaunchpadWindow : Window
     public bool IsOpen => IsVisible && !_hiding;
 
     private readonly Image _wallpaper;
+    private readonly Image _snapshot;   // foto da tela no momento de abrir (para o fade de entrada/saída)
+    private readonly Grid _scene;       // papel de parede + escurecimento + grade
     private string? _wallpaperKey;
+
+    /// <summary>Foto da tela principal via BitBlt (~10 ms em 1080p), antes de a janela aparecer.</summary>
+    private static BitmapSource? CaptureScreen(int w, int h)
+    {
+        IntPtr screen = User32.GetDC(IntPtr.Zero);
+        if (screen == IntPtr.Zero) return null;
+        IntPtr mem = Gdi32.CreateCompatibleDC(screen);
+        IntPtr bmp = CreateCompatibleBitmap(screen, w, h);
+        try
+        {
+            IntPtr old = Gdi32.SelectObject(mem, bmp);
+            BitBlt(mem, 0, 0, w, h, screen, 0, 0, 0x00CC0020 /* SRCCOPY */);
+            Gdi32.SelectObject(mem, old);
+            var src = System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(bmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            src.Freeze();
+            return src;
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or ArgumentException or OutOfMemoryException)
+        {
+            return null;
+        }
+        finally
+        {
+            Gdi32.DeleteObject(bmp);
+            Gdi32.DeleteDC(mem);
+            User32.ReleaseDC(IntPtr.Zero, screen);
+        }
+    }
+
+    private static void SetCloak(IntPtr hwnd, bool cloak)
+    {
+        int v = cloak ? 1 : 0;
+        Dwmapi.DwmSetWindowAttribute(hwnd, 13 /* DWMWA_CLOAK */, ref v, sizeof(int));
+    }
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    private static extern IntPtr CreateCompatibleBitmap(IntPtr hdc, int w, int h);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool BitBlt(IntPtr dest, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
+
+    /// <summary>
+    /// Desfoca o papel de parede uma vez, em 480 px (o desfoque esconde a baixa resolução), com margem
+    /// recortada para as bordas não ficarem transparentes.
+    /// </summary>
+    private static BitmapSource BlurOnce(BitmapSource src)
+    {
+        const int w = 480, m = 28;
+        int h = Math.Max(1, (int)Math.Round(w * (double)src.PixelHeight / src.PixelWidth));
+        var image = new Image
+        {
+            Source = src,
+            Stretch = Stretch.Fill,
+            Width = w + 2 * m,
+            Height = h + 2 * m,
+            Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 16, KernelType = System.Windows.Media.Effects.KernelType.Gaussian },
+        };
+        image.Measure(new Size(w + 2 * m, h + 2 * m));
+        image.Arrange(new Rect(0, 0, w + 2 * m, h + 2 * m));
+        var rtb = new RenderTargetBitmap(w + 2 * m, h + 2 * m, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(image);
+        var cropped = new CroppedBitmap(rtb, new Int32Rect(m, m, w, h));
+        cropped.Freeze();
+        return cropped;
+    }
 
     /// <summary>Carrega o papel de parede atual em baixa resolução (o desfoque esconde os detalhes).</summary>
     private void RefreshWallpaper()
@@ -176,7 +250,7 @@ internal sealed class LaunchpadWindow : Window
             bmp.CreateOptions = System.Windows.Media.Imaging.BitmapCreateOptions.IgnoreColorProfile;
             bmp.EndInit();
             bmp.Freeze();
-            _wallpaper.Source = bmp;
+            _wallpaper.Source = BlurOnce(bmp);
             _wallpaperKey = key;
         }
         catch (Exception ex) when (ex is IOException or NotSupportedException or UnauthorizedAccessException or UriFormatException or ArgumentException)
@@ -198,11 +272,24 @@ internal sealed class LaunchpadWindow : Window
         _search.Text = string.Empty;
         _page = 0;
         RefreshWallpaper();
+        var dpi = VisualTreeHelper.GetDpi(this);
+        _snapshot.Source = CaptureScreen((int)Math.Round(Width * dpi.DpiScaleX), (int)Math.Round(Height * dpi.DpiScaleY));
 
+        // Fica "cloaked" (invisível para o DWM) até o WPF desenhar o primeiro quadro: sem piscar preto.
+        IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
+        SetCloak(hwnd, true);
         Show();
         Activate();
         _search.Focus();
         AnimateIn();
+        int frames = 0;
+        void Uncloak(object? s, EventArgs e)
+        {
+            if (++frames < 2) return;
+            CompositionTarget.Rendering -= Uncloak;
+            SetCloak(hwnd, false);
+        }
+        CompositionTarget.Rendering += Uncloak;
 
         if (!_catalogLoaded)
         {
@@ -312,6 +399,8 @@ internal sealed class LaunchpadWindow : Window
                 VerticalAlignment = VerticalAlignment.Top,
             };
             foreach (var app in list.Skip(p * perPage).Take(perPage)) grid.Children.Add(Cell(app, icon, cellW));
+            // Cada página vira uma textura na GPU: trocar de página só desloca texturas.
+            grid.CacheMode = new BitmapCache { SnapsToDevicePixels = true };
             _strip.Children.Add(new Grid { Width = width, Children = { grid } });
         }
 
@@ -342,7 +431,6 @@ internal sealed class LaunchpadWindow : Window
             MaxWidth = cellW - 12,
             Margin = new Thickness(0, 6, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Center,
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 4, ShadowDepth = 1, Opacity = 0.6 },
         };
         var panel = new StackPanel
         {
@@ -419,6 +507,9 @@ internal sealed class LaunchpadWindow : Window
         }
     }
 
+    internal int BenchPageCount => _pageCount;
+    internal void BenchGoTo(int page) => GoTo(page);
+
     private void GoTo(int page)
     {
         page = Math.Clamp(page, 0, _pageCount - 1);
@@ -470,10 +561,11 @@ internal sealed class LaunchpadWindow : Window
 
     private void AnimateIn()
     {
+        // A cena (papel de parede desfocado + grade) aparece sobre a foto da tela: mesmo efeito do
+        // fade do macOS, sem janela transparente.
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         var d = TimeSpan.FromMilliseconds(220);
-        _content.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, d) { EasingFunction = ease });
-        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, d) { EasingFunction = ease });
+        _scene.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, d) { EasingFunction = ease });
         _zoom.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1.08, 1, d) { EasingFunction = ease });
         _zoom.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.08, 1, d) { EasingFunction = ease });
     }
@@ -487,11 +579,12 @@ internal sealed class LaunchpadWindow : Window
         fade.Completed += (_, _) =>
         {
             Hide();
+            _snapshot.Source = null; // libera ~8 MB da foto
             _hiding = false;
         };
         _zoom.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, 1.06, d));
         _zoom.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, 1.06, d));
-        BeginAnimation(OpacityProperty, fade);
+        _scene.BeginAnimation(OpacityProperty, fade);
     }
 
     private static bool IsInside(DependencyObject? node, DependencyObject ancestor)

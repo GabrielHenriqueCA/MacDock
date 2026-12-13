@@ -52,7 +52,39 @@ public partial class DockWindow
     /// <summary>Quadro de animação (sincronizado com o vsync do WPF, ~60 fps).</summary>
     private void OnRendering(object? sender, EventArgs e)
     {
+        // Limite de quadros: o WPF dispara Rendering o mais rápido que consegue; acima do limite não
+        // há ganho visível e cada quadro custa a cópia da janela transparente.
+        if (MaxFps > 0)
+        {
+            double nowMs = _clock.Elapsed.TotalMilliseconds;
+            if (nowMs - _lastFrameMs < 1000.0 / MaxFps * 0.92) return;
+            _lastFrameMs = nowMs;
+        }
         if (DebugLog) DebugCounters.Frames++;
+        long t0 = BenchFrames != null ? Stopwatch.GetTimestamp() : 0;
+        try
+        {
+            RenderFrame();
+        }
+        finally
+        {
+            if (BenchFrames != null)
+                BenchFrames.Add((_clock.Elapsed.TotalMilliseconds, (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency));
+        }
+    }
+
+    // ---- Medição (--teste-fluidez) ----
+    internal Point? BenchCursor;
+    internal List<(double At, double CostMs)>? BenchFrames;
+    internal bool BenchMode;
+    internal int MaxFps;
+    private double _lastFrameMs;
+    internal Rect BenchPanelRect => _panelRect;
+    internal void BenchKick() => EnsureAnimating();
+    internal void BenchDisableShadow() => ShadowHost.Visibility = Visibility.Collapsed;
+
+    private void RenderFrame()
+    {
         double now = _clock.Elapsed.TotalSeconds;
         double dt = Math.Clamp(now - _lastTick, 0, 0.1);
         _lastTick = now;
@@ -88,8 +120,13 @@ public partial class DockWindow
     /// <summary>Lê o cursor (pixels físicos → DIPs) e decide se está sobre o Dock.</summary>
     private void UpdateCursor()
     {
-        if (!User32.GetCursorPos(out POINT p) || PresentationSource.FromVisual(this) == null) return;
-        Point local = PointFromScreen(new Point(p.X, p.Y));
+        Point local;
+        if (BenchCursor is Point fake) local = fake;
+        else
+        {
+            if (!User32.GetCursorPos(out POINT p) || PresentationSource.FromVisual(this) == null) return;
+            local = PointFromScreen(new Point(p.X, p.Y));
+        }
         _cursorX = local.X;
         _cursorY = local.Y;
 
@@ -115,7 +152,8 @@ public partial class DockWindow
     /// <summary>Posiciona painel, sombra, ícones, bolinhas, separadores, balão e a janela de fundo.</summary>
     private void LayoutItems()
     {
-        double width = Root.ActualWidth > 0 ? Root.ActualWidth : ActualWidth;
+        // Largura aplicada no SetWindowPos (o ActualWidth do WPF só atualiza no próximo layout).
+        double width = _layoutWidthDip > 0 ? _layoutWidthDip : (Root.ActualWidth > 0 ? Root.ActualWidth : ActualWidth);
         double height = Root.ActualHeight > 0 ? Root.ActualHeight : ActualHeight;
         if (_items.Count == 0 || width <= 0 || height <= 0) return;
 
@@ -144,11 +182,7 @@ public partial class DockWindow
 
         Place(PanelBg, panelLeft, panelTop, panelWidth, PanelHeight);
         Place(ShadowShape, panelLeft, panelTop + 5, panelWidth, PanelHeight);
-        ShadowHost.Width = width;
-        ShadowHost.Height = height;
-        ShadowHost.Clip = new CombinedGeometry(GeometryCombineMode.Exclude,
-            new RectangleGeometry(new Rect(0, 0, width, height)),
-            new RectangleGeometry(_panelRect, CornerRadiusDip, CornerRadiusDip));
+        UpdateShadowClip(width, height);
 
         bool showZone = _hovering || _dragging;
         HoverZone.Visibility = showZone ? Visibility.Visible : Visibility.Collapsed;
@@ -197,13 +231,15 @@ public partial class DockWindow
                 opacity = _dragOutside ? 0.55 : 0.92;
             }
 
-            Place(item.Image, x, y, size, size);
-            item.Image.Opacity = opacity;
-            if (item.PoofScale != null)
+            if (item.Placement != null)
             {
-                item.PoofScale.ScaleX = poof;
-                item.PoofScale.ScaleY = poof;
+                // Escala em torno do centro (efeito sumindo) + posição, num só Matrix.
+                double drawn = size * poof;
+                double k = drawn / IconBoxDip;
+                var m = new Matrix(k, 0, 0, k, x + (size - drawn) / 2, y + (size - drawn) / 2);
+                if (item.Placement.Matrix != m) item.Placement.Matrix = m;
             }
+            if (item.Image.Opacity != opacity) item.Image.Opacity = opacity;
             item.IconTop = y;
             item.IconSize = size;
 
@@ -220,12 +256,39 @@ public partial class DockWindow
         UpdateBackdrop();
     }
 
+    private RectangleGeometry? _shadowOuter, _shadowHole;
+    private Rect _shadowHoleRect;
+
+    /// <summary>Recorta o miolo do painel da sombra reaproveitando as geometrias (sem alocar por quadro).</summary>
+    private void UpdateShadowClip(double width, double height)
+    {
+        if (_shadowOuter == null || _shadowHole == null)
+        {
+            _shadowOuter = new RectangleGeometry();
+            _shadowHole = new RectangleGeometry();
+            ShadowHost.Clip = new CombinedGeometry(GeometryCombineMode.Exclude, _shadowOuter, _shadowHole);
+        }
+        if (ShadowHost.Width != width) ShadowHost.Width = width;
+        if (ShadowHost.Height != height) ShadowHost.Height = height;
+        var outer = new Rect(0, 0, width, height);
+        if (_shadowOuter.Rect != outer) _shadowOuter.Rect = outer;
+        if (_shadowHoleRect != _panelRect)
+        {
+            _shadowHoleRect = _panelRect;
+            _shadowHole.Rect = _panelRect;
+            _shadowHole.RadiusX = _shadowHole.RadiusY = CornerRadiusDip;
+        }
+    }
+
     private static void Place(FrameworkElement el, double x, double y, double w, double h)
     {
-        Canvas.SetLeft(el, x);
-        Canvas.SetTop(el, y);
-        el.Width = Math.Max(0, w);
-        el.Height = Math.Max(0, h);
+        // Só escreve o que mudou: cada escrita invalida layout/render no WPF.
+        if (Canvas.GetLeft(el) != x) Canvas.SetLeft(el, x);
+        if (Canvas.GetTop(el) != y) Canvas.SetTop(el, y);
+        w = Math.Max(0, w);
+        h = Math.Max(0, h);
+        if (el.Width != w) el.Width = w;
+        if (el.Height != h) el.Height = h;
     }
 
     /// <summary>Altura do pulo: senoide absoluta; termina no fim de um pulo quando a janela aparece ou após 5 s.</summary>

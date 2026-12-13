@@ -85,8 +85,11 @@ docs/ai/STATE.md           estado atual e pendências
 - **Arrastar:** reordena os fixados; arrastar para fora do Dock remove.
 - **Vidro:** Windows.UI.Composition com recorte arredondado. O blur exige **Efeitos de
   transparência** ligado; desligado, o Dock usa vidro translúcido sem blur.
-- **Desempenho (medido):** abre em cerca de 1,8 s, ocioso usa cerca de 0,6% de um núcleo e 72 MB
-  de memória privada.
+- **Desempenho (medido num monitor de 360 Hz):** ocioso usa cerca de 0,5% de um núcleo e 68 MB de
+  memória privada. A ampliação roda a ~183 fps sem travadas acima de 25 ms; o Launchpad troca de
+  página a ~167 fps (janela opaca na GPU, páginas em cache de bitmap, papel de parede desfocado uma
+  vez só). Ícones de apps novos são extraídos em outra thread, então abrir um app não trava o pulo.
+  Para gastar menos CPU durante animações, use `MaxFps` (ex.: 120).
 
 ## Configurações
 
@@ -97,6 +100,7 @@ docs/ai/STATE.md           estado atual e pendências
 | `IconSize` | 42 | tamanho base do ícone (24 a 128) |
 | `Magnification` | true | ampliação ao passar o mouse (também na bandeja) |
 | `MaxScale` | 1.8 | escala máxima da ampliação (1 a 3) |
+| `MaxFps` | 0 | limite de quadros das animações (0 = o máximo da tela; 30 a 1000) |
 | `HideNativeTaskbar` | true | esconde a barra do Windows (também na bandeja) |
 | `ReserveScreenSpace` | false | reserva a faixa do Dock (AppBar); o oposto de `AutoHide` |
 | `StartWithWindows` | true | registra no Executar ao iniciar (também na bandeja) |
@@ -108,7 +112,8 @@ docs/ai/STATE.md           estado atual e pendências
 Log: `%APPDATA%\MacDock\macdock.log`. Diagnóstico: `MACDOCK_DEBUG=1` (contadores e tempos),
 `MACDOCK_BACKDROP=swca`, `MacDock.exe --listar-apps` (lista o catálogo no log) e
 `MacDock.exe --teste-seletor` (mostra o seletor do app com mais janelas por 5 s) e
-`MacDock.exe --teste-launchpad` (abre o Launchpad por 6 s). `--listar-apps` grava a lista em
+`MacDock.exe --teste-launchpad` (abre o Launchpad por 6 s), `--teste-fluidez` (Dock de teste com
+cursor simulado; grava fps, travadas e CPU no log) e `--teste-fluidez-launchpad` (troca páginas e mede). `--listar-apps` grava a lista em
 `%APPDATA%\MacDock\apps.txt`.
 
 ## Se a barra do Windows não voltar

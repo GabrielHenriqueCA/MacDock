@@ -60,6 +60,9 @@ public sealed class DockSettings
 
     public double MaxScale { get; set; } = 1.8;
 
+    /// <summary>Limite de quadros das animações (0 = o máximo que a tela aguentar). Ex.: 120 gasta menos CPU.</summary>
+    public int MaxFps { get; set; } = 0;
+
     /// <summary>
     /// Ocultar automaticamente: o Dock desce quando a janela da frente invade a área dele e volta ao
     /// encostar o mouse na borda de baixo da tela.
@@ -90,6 +93,7 @@ public sealed class DockSettings
         IconSize = Math.Clamp(IconSize, MinIconSize, MaxIconSize);
         if (double.IsNaN(MaxScale)) MaxScale = 1.8;
         MaxScale = Math.Clamp(MaxScale, 1.0, 3.0);
+        MaxFps = MaxFps <= 0 ? 0 : Math.Clamp(MaxFps, 30, 1000);
         Pinned ??= new List<PinnedApp>();
         Pinned.RemoveAll(p => p is null || string.IsNullOrWhiteSpace(p.LaunchPath));
         foreach (var p in Pinned)

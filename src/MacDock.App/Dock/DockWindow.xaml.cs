@@ -54,6 +54,7 @@ public partial class DockWindow : Window
         _settings = settings;
         _store = store;
         _theme = DockTheme.Current();
+        MaxFps = settings.MaxFps;
         _backdrop = new BackdropWindow(!_theme.IsLight);
 
         // 128 px bastam para o ícone ampliado até ~120 px físicos; acima disso, 256.
@@ -78,7 +79,7 @@ public partial class DockWindow : Window
             var sw = System.Diagnostics.Stopwatch.StartNew();
             UpdateTrash();
             long tTrash = sw.ElapsedMilliseconds;
-            if (_settings.HideNativeTaskbar) _nativeTaskbar.EnsureHidden();
+            if (_settings.HideNativeTaskbar && !BenchMode) _nativeTaskbar.EnsureHidden();
             long tTray = sw.ElapsedMilliseconds;
             Refresh(); // rede de segurança caso algum evento se perca
             if (DebugLog) Log.Write($"[debug] poll: lixeira={tTrash}ms barra={tTray - tTrash}ms refresh={sw.ElapsedMilliseconds - tTray}ms (enum={_dbgEnumMs}ms layout={_dbgLayoutMs}ms)");
@@ -104,6 +105,7 @@ public partial class DockWindow : Window
     private double PadTop => Math.Round(IconSizeDip * 0.08);
     private double PadBottom => Math.Round(IconSizeDip * 0.16);
     private double PanelHeight => IconSizeDip + PadTop + PadBottom;
+    private double IconBoxDip => IconSizeDip * Math.Max(1.0, Math.Max(_settings.MaxScale, 1.15)); // 1,15 = ícone arrastado
     private double CornerRadiusDip => Math.Round(IconSizeDip * 0.40);
     private const double BottomMargin = 5;
     private const double LabelRoom = 44;
@@ -123,8 +125,8 @@ public partial class DockWindow : Window
         HwndSource.FromHwnd(_hwnd)?.AddHook(WndProc);
 
         // Se uma execução anterior travou com a barra escondida, devolve antes de decidir de novo.
-        _nativeTaskbar.RecoverIfNeeded();
-        if (_settings.HideNativeTaskbar)
+        if (!BenchMode) _nativeTaskbar.RecoverIfNeeded();
+        if (_settings.HideNativeTaskbar && !BenchMode)
         {
             _nativeTaskbar.Hide();
             // O Explorer costuma reexibir a barra logo após mudar o autohide: confirma em seguida.
@@ -147,13 +149,17 @@ public partial class DockWindow : Window
 
         UpdateTrash(force: true);
         Refresh();
+        _iconsReady = true;
 
         _watcher.WindowEvent += OnWindowEvent;
         _watcher.Start();
         _pollTimer.Start();
-        _fullscreenTimer.Start();
-        StartAutoHide();
-        StartPinWatcher();
+        if (!BenchMode)
+        {
+            _fullscreenTimer.Start();
+            StartAutoHide();
+            StartPinWatcher();
+        }
 
         SystemEventsHook();
         if (DebugLog)
@@ -181,7 +187,7 @@ public partial class DockWindow : Window
         _pinWatcher?.Dispose();
         StopAnimating();
         _appBar?.Remove();
-        RestoreNativeTaskbar();
+        if (!BenchMode) RestoreNativeTaskbar();
         _launchpad?.Close();
         Close();
         _backdrop.Close();
@@ -236,7 +242,11 @@ public partial class DockWindow : Window
 
         RECT area = _settings.HideNativeTaskbar ? mi.rcMonitor : mi.rcWork;
         int bottom = area.Bottom;
-        if (_settings.ReserveScreenSpace)
+        if (BenchMode)
+        {
+            bottom -= (int)(260 * scale); // Dock de teste acima do Dock de verdade
+        }
+        else if (_settings.ReserveScreenSpace)
         {
             _appBar ??= new AppBar(_hwnd);
             if (_appBar.IsRegistered && !_settings.HideNativeTaskbar) _appBar.Remove(); // recalcula a partir da barra nativa
@@ -255,11 +265,15 @@ public partial class DockWindow : Window
         }
 
         int heightPx = (int)Math.Ceiling(WindowHeightDip * scale);
+        // Janela só do tamanho do Dock (não a largura da tela): a cópia da janela transparente a cada
+        // quadro custa proporcional à área, então isso corta a maior parte da CPU da ampliação.
+        int widthPx = _windowWidthDip > 0 ? Math.Min(area.Width, (int)Math.Ceiling(_windowWidthDip * scale)) : area.Width;
+        _layoutWidthDip = widthPx / scale;
         _monitorPx = mi.rcMonitor;
-        _baseLeftPx = area.Left;
+        _baseLeftPx = area.Left + (area.Width - widthPx) / 2;
         _baseTopPx = bottom - heightPx;
         _slideDistancePx = (int)Math.Ceiling((PanelHeight + BottomMargin + 14) * scale); // painel + sombra somem
-        User32.SetWindowPos(_hwnd, IntPtr.Zero, area.Left, _baseTopPx + CurrentSlideOffsetPx(), area.Width, heightPx,
+        User32.SetWindowPos(_hwnd, IntPtr.Zero, _baseLeftPx, _baseTopPx + CurrentSlideOffsetPx(), widthPx, heightPx,
             User32.SWP_NOZORDER | User32.SWP_NOACTIVATE);
         Dispatcher.BeginInvoke(DispatcherPriority.Render, LayoutItems);
     }
@@ -305,7 +319,7 @@ public partial class DockWindow : Window
         if (_shuttingDown) return;
         if (DebugLog) DebugCounters.Events++;
         if (kind == WindowEventKind.Foreground) CheckFullscreen();
-        if (kind == WindowEventKind.Shown && _settings.HideNativeTaskbar && User32.IsTopLevel(hwnd))
+        if (kind == WindowEventKind.Shown && _settings.HideNativeTaskbar && !BenchMode && User32.IsTopLevel(hwnd))
         {
             string cls = User32.GetClassName(hwnd);
             if (cls is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
@@ -473,7 +487,7 @@ public partial class DockWindow : Window
             item.Pinned = slot.Kind == DockItemKind.Pinned ? _settings.Pinned[slot.PinnedIndex] : null;
             item.Groups = slot.GroupKeys.Where(groupByKey.ContainsKey).Select(k => groupByKey[k]).ToList();
 
-            if (item.Image != null && item.Image.Source == null) item.Image.Source = IconFor(item);
+            if (item.Image != null && item.Image.Source == null) item.Image.Source = IconFor(item, sync: !_iconsReady);
             if (item.Dot != null) item.Dot.Visibility = item.IsRunning ? Visibility.Visible : Visibility.Collapsed;
             if (item.BounceStart != null && item.IsRunning) item.BounceStopRequested = true;
 
@@ -488,21 +502,60 @@ public partial class DockWindow : Window
         }
 
         _items = newItems;
+        UpdateWindowWidth();
         var swLayout = System.Diagnostics.Stopwatch.StartNew();
         LayoutItems();
         _dbgLayoutMs = swLayout.ElapsedMilliseconds;
     }
 
     private long _dbgEnumMs, _dbgLayoutMs;
+    private double _windowWidthDip;   // largura pedida (DIPs); 0 = largura do monitor
+    private double _layoutWidthDip;   // largura real aplicada, usada pelo layout no mesmo quadro
 
-    private ImageSource IconFor(DockItem item) => item.Kind switch
+    /// <summary>
+    /// Largura que cabe o Dock totalmente ampliado e o balão do primeiro/último ícone. Só muda quando
+    /// entram ou saem itens; arredondada em 32 DIPs para não redimensionar à toa.
+    /// </summary>
+    private double DesiredWindowWidthDip()
     {
-        DockItemKind.Trash => _icons.RecycleBin(_trashFull),
-        DockItemKind.Launchpad => _icons.Launchpad(),
-        DockItemKind.Pinned when item.Pinned != null => _icons.ForPinned(item.Pinned),
-        _ when item.PrimaryGroup != null => _icons.ForGroup(item.PrimaryGroup),
-        _ => _icons.RecycleBin(false),
-    };
+        int icons = _items.Count(i => !i.IsSeparator), seps = _items.Count(i => i.IsSeparator);
+        double nominal = icons * IconSizeDip + seps * SeparatorWidth + Gap * Math.Max(0, _items.Count - 1) + PadX * 2;
+        double magnify = (Math.Max(1, _settings.MaxScale) - 1) * IconSizeDip * 3.5; // curva de raio 3 ícones
+        double balloon = 230; // metade do balão de nomes longos dos dois lados
+        return Math.Ceiling((nominal + magnify + balloon) / 32) * 32;
+    }
+
+    private void UpdateWindowWidth()
+    {
+        double w = DesiredWindowWidthDip();
+        if (Math.Abs(w - _windowWidthDip) < 1) return;
+        _windowWidthDip = w;
+        PositionOnPrimaryMonitor();
+    }
+
+    private bool _iconsReady; // depois da 1ª montagem, ícones novos vêm em segundo plano
+
+    /// <summary>
+    /// Na abertura extrai tudo de uma vez (Dock aparece completo). Depois, app novo não trava a
+    /// animação: o ícone é extraído em outra thread e entra quando fica pronto.
+    /// </summary>
+    private ImageSource? IconFor(DockItem item, bool sync)
+    {
+        void Ready(ImageSource img)
+        {
+            if (item.Image != null && item.Image.Source == null && _byKey.TryGetValue(item.Key, out var cur) && cur == item)
+                item.Image.Source = img;
+        }
+
+        return item.Kind switch
+        {
+            DockItemKind.Trash => _icons.RecycleBin(_trashFull),
+            DockItemKind.Launchpad => _icons.Launchpad(),
+            DockItemKind.Pinned when item.Pinned != null => sync ? _icons.ForPinned(item.Pinned) : _icons.ForPinnedAsync(item.Pinned, Ready),
+            _ when item.PrimaryGroup != null => sync ? _icons.ForGroup(item.PrimaryGroup) : _icons.ForGroupAsync(item.PrimaryGroup, Ready),
+            _ => _icons.RecycleBin(false),
+        };
+    }
 
     private DockItem CreateItem(string key, DockItemKind kind)
     {
@@ -514,13 +567,17 @@ public partial class DockWindow : Window
             return item;
         }
 
-        item.PoofScale = new ScaleTransform(1, 1);
+        // Tamanho fixo (o máximo da ampliação) em (0,0); posição e escala só pelo transform, então
+        // animar não dispara medida/arranjo do WPF a cada quadro.
+        item.Placement = new MatrixTransform(Matrix.Identity);
         item.Image = new Image
         {
             Stretch = Stretch.Uniform,
             IsHitTestVisible = false,
-            RenderTransformOrigin = new Point(0.5, 0.5),
-            RenderTransform = item.PoofScale,
+            Width = IconBoxDip,
+            Height = IconBoxDip,
+            RenderTransformOrigin = new Point(0, 0),
+            RenderTransform = item.Placement,
         };
         RenderOptions.SetBitmapScalingMode(item.Image, BitmapScalingMode.HighQuality);
         item.Dot = new Ellipse

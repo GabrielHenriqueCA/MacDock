@@ -25,7 +25,8 @@ internal sealed class DockItem
     public Image? Image { get; set; }
     public Ellipse? Dot { get; set; }
     public Rectangle? Line { get; set; }
-    public ScaleTransform? PoofScale { get; set; }
+    /// <summary>Posição e escala do ícone num só transform (sem passar pelo layout do WPF).</summary>
+    public MatrixTransform? Placement { get; set; }
 
     // Layout do último quadro (DIPs da janela).
     public double LayoutLeft { get; set; }

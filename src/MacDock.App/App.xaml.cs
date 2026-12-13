@@ -33,6 +33,18 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Contains("--teste-fluidez-launchpad"))
+        {
+            FluidityBench.RunLaunchpad(this);
+            return;
+        }
+
+        if (e.Args.Contains("--teste-fluidez"))
+        {
+            FluidityBench.Run(this);
+            return;
+        }
+
         if (e.Args.Contains("--teste-launchpad"))
         {
             // Diagnóstico: abre o Launchpad por 6 s e sai (para conferir em print, sem mexer no mouse).

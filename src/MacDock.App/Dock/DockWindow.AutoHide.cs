@@ -14,7 +14,6 @@ public partial class DockWindow
     private const int HideDelayMs = 350;
 
     private DispatcherTimer? _autoHideTimer;
-    private DispatcherTimer? _slideTimer;
     private double _slide;          // 0 = visível, 1 = escondido
     private double _slideTarget;
     private double _slideLastTick;
@@ -52,7 +51,8 @@ public partial class DockWindow
     private void StopAutoHide()
     {
         _autoHideTimer?.Stop();
-        _slideTimer?.Stop();
+        if (_sliding) System.Windows.Media.CompositionTarget.Rendering -= SlideStep;
+        _sliding = false;
     }
 
     private bool DockBusy =>
@@ -89,30 +89,30 @@ public partial class DockWindow
         SetSlideTarget(hide ? 1 : 0);
     }
 
+    private bool _sliding;
+
     private void SetSlideTarget(double target)
     {
         _slideTarget = target;
-        if (Math.Abs(_slide - target) < 0.0001) return;
-        if (_slideTimer == null)
-        {
-            _slideTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) };
-            _slideTimer.Tick += (_, _) => SlideStep();
-        }
-        if (!_slideTimer.IsEnabled)
-        {
-            _slideLastTick = _clock.Elapsed.TotalSeconds;
-            _slideTimer.Start();
-        }
+        if (Math.Abs(_slide - target) < 0.0001 || _sliding) return;
+        // A cada quadro da tela (vsync do WPF), não num timer: no monitor de 360 Hz fica liso.
+        _sliding = true;
+        _slideLastTick = _clock.Elapsed.TotalSeconds;
+        System.Windows.Media.CompositionTarget.Rendering += SlideStep;
     }
 
-    private void SlideStep()
+    private void SlideStep(object? sender, EventArgs e)
     {
         double now = _clock.Elapsed.TotalSeconds;
         double step = Math.Clamp(now - _slideLastTick, 0, 0.05) / SlideSeconds;
         _slideLastTick = now;
         _slide = _slideTarget > _slide ? Math.Min(_slideTarget, _slide + step) : Math.Max(_slideTarget, _slide - step);
         ApplySlide();
-        if (Math.Abs(_slide - _slideTarget) < 0.0001) _slideTimer?.Stop();
+        if (Math.Abs(_slide - _slideTarget) < 0.0001 || _shuttingDown)
+        {
+            System.Windows.Media.CompositionTarget.Rendering -= SlideStep;
+            _sliding = false;
+        }
     }
 
     /// <summary>Move a janela (e o vidro, que segue a janela) para baixo conforme _slide, com suavização.</summary>
