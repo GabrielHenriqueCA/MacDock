@@ -20,6 +20,28 @@ public interface IShellItem
     [PreserveSig] int Compare(IShellItem psi, uint hint, out int piOrder);
 }
 
+[ComImport, Guid("7e9fb0d3-919f-4307-ab2e-9b1860310c93"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IShellItem2
+{
+    // IShellItem
+    [PreserveSig] int BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+    [PreserveSig] int GetParent(out IShellItem ppsi);
+    [PreserveSig] int GetDisplayName(int sigdnName, out IntPtr ppszName);
+    [PreserveSig] int GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
+    [PreserveSig] int Compare(IShellItem psi, uint hint, out int piOrder);
+    // IShellItem2 (só o necessário)
+    [PreserveSig] int GetPropertyStore(int flags, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object? ppv);
+}
+
+[ComImport, Guid("70629033-e363-4a28-a567-0db78006e6d7"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IEnumShellItems
+{
+    [PreserveSig] int Next(uint celt, [MarshalAs(UnmanagedType.Interface)] out IShellItem2? rgelt, out uint pceltFetched);
+    [PreserveSig] int Skip(uint celt);
+    [PreserveSig] int Reset();
+    [PreserveSig] int Clone(out IEnumShellItems ppenum);
+}
+
 [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 public interface IPropertyStore
 {

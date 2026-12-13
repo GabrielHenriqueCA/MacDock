@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using MacDock.Core.Dock;
 using MacDock.Core.Native;
 using MacDock.Core.Settings;
@@ -20,6 +21,7 @@ public partial class DockWindow
     private bool _dragOutside;
     private DockItem? _dragItem;
     private bool _menuOpen;
+    private DockItem? _pickerItem;
 
     /// <summary>Item sob o ponto (DIPs da janela), usando o layout do último quadro.</summary>
     private DockItem? ItemAt(double x, double y)
@@ -69,7 +71,11 @@ public partial class DockWindow
         Point p = e.GetPosition(Root);
         _pressItem = ItemAt(p.X, p.Y);
         _pressPoint = p;
-        if (_pressItem != null) CaptureMouse();
+        if (_pressItem != null)
+        {
+            CaptureMouse();
+            EnsureAnimating(); // escurece o ícone pressionado
+        }
         e.Handled = true;
     }
 
@@ -89,6 +95,7 @@ public partial class DockWindow
         {
             OnItemClick(pressed);
         }
+        EnsureAnimating();
         e.Handled = true;
     }
 
@@ -121,15 +128,23 @@ public partial class DockWindow
     // ---------------- Clique ----------------
 
     /// <summary>
-    /// Comportamento do clique (igual à barra do Windows):
-    /// fechado → abre (com pulo); em segundo plano → traz para frente; já ativo → minimiza.
+    /// Clique: Lixeira abre; Launchpad abre/fecha a grade de apps; app fechado abre (com pulo);
+    /// app com 2+ janelas mostra o seletor de janelas (escolha com miniaturas); com 1 janela:
+    /// em segundo plano → traz para frente, já ativa → minimiza (como no Windows).
     /// </summary>
     private void OnItemClick(DockItem item)
     {
-        if (item.Kind == DockItemKind.Trash)
+        bool reopenSamePicker = _picker != null && _pickerItem == item;
+        ClosePicker();
+
+        switch (item.Kind)
         {
-            RecycleBinService.Open();
-            return;
+            case DockItemKind.Trash:
+                RecycleBinService.Open();
+                return;
+            case DockItemKind.Launchpad:
+                ToggleLaunchpad();
+                return;
         }
 
         var windows = item.Windows.ToList();
@@ -139,19 +154,47 @@ public partial class DockWindow
             return;
         }
 
+        if (windows.Count >= 2)
+        {
+            if (!reopenSamePicker) ShowPicker(item, windows);
+            return;
+        }
+
         IntPtr fg = User32.GetForegroundWindow();
-        if (windows.Any(w => w.Handle == fg) && !User32.IsIconic(fg))
-        {
-            WindowActions.Minimize(fg);
-        }
-        else
-        {
-            // Janela mais recente (ordem Z); se todas minimizadas, restaura a primeira.
-            var target = windows.FirstOrDefault(w => !User32.IsIconic(w.Handle)) ?? windows[0];
-            WindowActions.Activate(target.Handle);
-        }
+        var only = windows[0];
+        if (only.Handle == fg && !User32.IsIconic(fg)) WindowActions.Minimize(fg);
+        else WindowActions.Activate(only.Handle);
         _refreshDebounce.Stop();
         _refreshDebounce.Start();
+    }
+
+    private void ShowPicker(DockItem item, IReadOnlyList<WindowInfo> windows)
+    {
+        if (item.Image == null) return;
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        Point topCenterPx = PointToScreen(new Point(item.LayoutLeft + item.LayoutWidth / 2, item.IconTop));
+        var anchor = new Point(topCenterPx.X / scale, topCenterPx.Y / scale);
+        var screen = new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+
+        _picker = new WindowPicker(item.DisplayName, windows, item.Image.Source, User32.GetForegroundWindow(), !_theme.IsLight);
+        _pickerItem = item;
+        var picker = _picker;
+        picker.Closed += (_, _) =>
+        {
+            if (_picker == picker)
+            {
+                _picker = null;
+                // Mantém a referência um instante: o clique no mesmo ícone que fechou o seletor não reabre.
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => _pickerItem = null);
+            }
+        };
+        picker.ShowAbove(anchor, screen);
+    }
+
+    private void ClosePicker()
+    {
+        _picker?.CloseSafe();
+        _picker = null;
     }
 
     private void OpenNewInstance(DockItem item)
@@ -168,29 +211,41 @@ public partial class DockWindow
 
     // ---------------- Arrastar ----------------
 
+    /// <summary>Troca com o fixado vizinho quando o cursor passa do centro dele (pula o Launchpad).</summary>
     private void ReorderDuringDrag()
     {
         if (_dragItem == null || _dragOutside) return;
         int idx = _items.IndexOf(_dragItem);
         if (idx < 0) return;
 
-        if (idx > 0 && _items[idx - 1].Kind == DockItemKind.Pinned && _cursorX < Center(_items[idx - 1]))
-            SwapPinned(idx, idx - 1);
-        else if (idx + 1 < _items.Count && _items[idx + 1].Kind == DockItemKind.Pinned && _cursorX > Center(_items[idx + 1]))
-            SwapPinned(idx, idx + 1);
+        int prev = NeighborPinned(idx, -1);
+        int next = NeighborPinned(idx, +1);
+        if (prev >= 0 && _cursorX < Center(_items[prev])) SwapPinned(idx, prev);
+        else if (next >= 0 && _cursorX > Center(_items[next])) SwapPinned(idx, next);
 
         static double Center(DockItem i) => i.LayoutLeft + i.LayoutWidth / 2;
     }
 
-    private void SwapPinned(int from, int to)
+    private int NeighborPinned(int idx, int dir)
     {
-        var a = _items[from].Pinned;
-        var b = _items[to].Pinned;
-        if (a == null || b == null) return;
-        DockOrdering.Move(_items, from, to);
-        int pa = _settings.Pinned.IndexOf(a);
-        int pb = _settings.Pinned.IndexOf(b);
-        if (pa >= 0 && pb >= 0) DockOrdering.Move(_settings.Pinned, pa, pb);
+        for (int i = idx + dir; i >= 0 && i < _items.Count; i += dir)
+        {
+            var k = _items[i].Kind;
+            if (k == DockItemKind.Pinned) return i;
+            if (k != DockItemKind.Launchpad) return -1;
+        }
+        return -1;
+    }
+
+    private void SwapPinned(int a, int b)
+    {
+        var pa = _items[a].Pinned;
+        var pb = _items[b].Pinned;
+        if (pa == null || pb == null) return;
+        (_items[a], _items[b]) = (_items[b], _items[a]);
+        int ia = _settings.Pinned.IndexOf(pa);
+        int ib = _settings.Pinned.IndexOf(pb);
+        if (ia >= 0 && ib >= 0) (_settings.Pinned[ia], _settings.Pinned[ib]) = (_settings.Pinned[ib], _settings.Pinned[ia]);
     }
 
     private void EndDrag()
@@ -215,18 +270,36 @@ public partial class DockWindow
         EnsureAnimating();
     }
 
-    // ---------------- Menu ----------------
+    // ---------------- Menu (igual ao do macOS) ----------------
 
     private void ShowMenu(DockItem item)
     {
+        ClosePicker();
         var menu = new ContextMenu
         {
             PlacementTarget = item.Image ?? (UIElement)Root,
             Placement = PlacementMode.Top,
         };
 
-        if (item.Kind == DockItemKind.Trash) BuildTrashMenu(menu);
-        else BuildAppMenu(menu, item);
+        switch (item.Kind)
+        {
+            case DockItemKind.Trash:
+                BuildTrashMenu(menu);
+                break;
+            case DockItemKind.Launchpad:
+                menu.Items.Add(CreateMenuItem("Abrir", ToggleLaunchpad));
+                menu.Items.Add(new Separator());
+                menu.Items.Add(CreateMenuItem("Remover do Dock", () =>
+                {
+                    _settings.ShowLaunchpad = false;
+                    SaveSettings();
+                    Refresh();
+                }));
+                break;
+            default:
+                BuildAppMenu(menu, item);
+                break;
+        }
 
         if (menu.Items.Count == 0) return;
         _menuOpen = true;
@@ -243,6 +316,7 @@ public partial class DockWindow
     private void BuildTrashMenu(ContextMenu menu)
     {
         menu.Items.Add(CreateMenuItem("Abrir", RecycleBinService.Open));
+        menu.Items.Add(new Separator());
         var empty = CreateMenuItem("Esvaziar Lixeira", () =>
         {
             RecycleBinService.Empty(_hwnd);
@@ -252,6 +326,11 @@ public partial class DockWindow
         menu.Items.Add(empty);
     }
 
+    /// <summary>
+    /// Mesma estrutura do Dock do macOS: janelas abertas (✓ na da frente), Opções ›
+    /// (Manter no Dock, Mostrar no Explorador), Mostrar Todas as Janelas, Ocultar, Encerrar.
+    /// App fechado: Opções › e Abrir.
+    /// </summary>
     private void BuildAppMenu(ContextMenu menu, DockItem item)
     {
         var windows = item.Windows.ToList();
@@ -261,7 +340,8 @@ public partial class DockWindow
         {
             foreach (var w in windows)
             {
-                string title = w.Title.Length > 60 ? w.Title[..57] + "…" : w.Title;
+                string title = string.IsNullOrWhiteSpace(w.Title) ? item.DisplayName : w.Title;
+                if (title.Length > 60) title = title[..57] + "…";
                 var mi = CreateMenuItem(title, () => WindowActions.Activate(w.Handle));
                 mi.IsChecked = w.Handle == fg;
                 menu.Items.Add(mi);
@@ -269,41 +349,43 @@ public partial class DockWindow
             menu.Items.Add(new Separator());
         }
 
-        menu.Items.Add(CreateMenuItem("Abrir nova janela", () => OpenNewInstance(item)));
-
+        var options = new MenuItem { Header = "Opções" };
+        bool pinned = item.Pinned != null;
+        var keep = CreateMenuItem("Manter no Dock", () =>
+        {
+            if (item.Pinned != null) _settings.Pinned.Remove(item.Pinned);
+            else if (item.PrimaryGroup != null) _settings.Pinned.Add(PinnedFromGroup(item.PrimaryGroup));
+            SaveSettings();
+            Refresh();
+        });
+        keep.IsChecked = pinned;
+        options.Items.Add(keep);
         string? reveal = item.RevealPath;
-        if (reveal != null) menu.Items.Add(CreateMenuItem("Mostrar no Explorer", () => AppLauncher.ShowInExplorer(reveal)));
-
+        if (reveal != null)
+        {
+            options.Items.Add(new Separator());
+            options.Items.Add(CreateMenuItem("Mostrar no Explorador", () => AppLauncher.ShowInExplorer(reveal)));
+        }
+        menu.Items.Add(options);
         menu.Items.Add(new Separator());
-        if (item.Pinned != null)
+
+        if (windows.Count == 0)
         {
-            var pinned = item.Pinned;
-            menu.Items.Add(CreateMenuItem("Remover do Dock", () =>
-            {
-                _settings.Pinned.Remove(pinned);
-                SaveSettings();
-                Refresh();
-            }));
-        }
-        else if (item.PrimaryGroup != null)
-        {
-            var group = item.PrimaryGroup;
-            menu.Items.Add(CreateMenuItem("Manter no Dock", () =>
-            {
-                _settings.Pinned.Add(PinnedFromGroup(group));
-                SaveSettings();
-                Refresh();
-            }));
+            menu.Items.Add(CreateMenuItem("Abrir", () => OnItemClick(item)));
+            return;
         }
 
-        if (windows.Count > 0)
+        menu.Items.Add(CreateMenuItem("Nova Janela", () => OpenNewInstance(item)));
+        if (windows.Count > 1) menu.Items.Add(CreateMenuItem("Mostrar Todas as Janelas", () => ShowPicker(item, windows)));
+        menu.Items.Add(CreateMenuItem("Ocultar", () =>
         {
-            menu.Items.Add(new Separator());
-            menu.Items.Add(CreateMenuItem("Sair", () =>
-            {
-                foreach (var w in windows) WindowActions.Close(w.Handle);
-            }));
-        }
+            foreach (var w in windows) WindowActions.Minimize(w.Handle);
+        }));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(CreateMenuItem("Encerrar", () =>
+        {
+            foreach (var w in windows) WindowActions.Close(w.Handle);
+        }));
     }
 
     private static PinnedApp PinnedFromGroup(AppGroup group)

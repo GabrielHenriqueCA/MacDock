@@ -58,6 +58,7 @@ internal sealed class DockItem
     public string DisplayName => Kind switch
     {
         DockItemKind.Trash => "Lixeira",
+        DockItemKind.Launchpad => "Launchpad",
         DockItemKind.Pinned => Pinned?.Name ?? PrimaryGroup?.DisplayName ?? string.Empty,
         _ => PrimaryGroup?.DisplayName ?? string.Empty,
     };

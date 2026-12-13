@@ -69,24 +69,32 @@ public static class PinnedTaskbarReader
 
         foreach (var lnk in Directory.EnumerateFiles(folder, "*.lnk").OrderBy(f => f, StringComparer.CurrentCultureIgnoreCase))
         {
-            var info = ShortcutReader.Read(lnk);
-            string? exe = info?.TargetPath;
-            string? aumid = info?.Aumid;
-
-            // O atalho do Explorador aponta para um item do shell, não para um .exe.
-            if (string.IsNullOrEmpty(exe) && string.Equals(aumid, ExplorerAumid, StringComparison.OrdinalIgnoreCase))
-                exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-
-            result.Add(new PinnedApp
-            {
-                Name = DisplayName(lnk),
-                LaunchPath = lnk,
-                ExePath = exe,
-                Aumid = aumid,
-            });
+            var app = ReadOne(lnk);
+            if (app != null) result.Add(app);
         }
 
         return result;
+    }
+
+    /// <summary>Lê um atalho fixado (.lnk) como item do Dock.</summary>
+    public static PinnedApp? ReadOne(string lnk)
+    {
+        if (!File.Exists(lnk)) return null;
+        var info = ShortcutReader.Read(lnk);
+        string? exe = info?.TargetPath;
+        string? aumid = info?.Aumid;
+
+        // O atalho do Explorador aponta para um item do shell, não para um .exe.
+        if (string.IsNullOrEmpty(exe) && string.Equals(aumid, ExplorerAumid, StringComparison.OrdinalIgnoreCase))
+            exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+
+        return new PinnedApp
+        {
+            Name = DisplayName(lnk),
+            LaunchPath = lnk,
+            ExePath = exe,
+            Aumid = aumid,
+        };
     }
 
     /// <summary>Nome localizado do atalho (ex.: "Explorador de Arquivos"), ou o nome do arquivo.</summary>

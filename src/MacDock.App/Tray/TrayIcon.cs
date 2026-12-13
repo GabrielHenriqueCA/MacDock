@@ -4,13 +4,16 @@ using Drawing = System.Drawing;
 
 namespace MacDock.App.Tray;
 
+/// <summary>Opção liga/desliga do menu da bandeja.</summary>
+internal sealed record TrayToggle(string Label, Func<bool> Get, Action<bool> Set);
+
 /// <summary>Ícone do MacDock na área de notificação.</summary>
 internal sealed class TrayIcon : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
     private readonly Drawing.Icon _image;
 
-    public TrayIcon(DockSettings settings, Func<bool> onToggleMagnification, Action onExit)
+    public TrayIcon(IEnumerable<TrayToggle> toggles, Action onExit)
     {
         _image = CreateIcon();
         var menu = new Forms.ContextMenuStrip();
@@ -18,18 +21,25 @@ internal sealed class TrayIcon : IDisposable
         var config = new Forms.ToolStripMenuItem("Configurações…");
         config.Click += (_, _) => System.Windows.MessageBox.Show(
             "A tela de configurações chega numa próxima versão.\n\n" +
-            $"Por enquanto, edite o arquivo:\n{SettingsStore.DefaultPath}\ne reinicie o MacDock.",
+            $"Por enquanto, use as opções deste menu ou edite:\n{SettingsStore.DefaultPath}\ne reinicie o MacDock.",
             "MacDock", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+        menu.Items.Add(config);
+        menu.Items.Add(new Forms.ToolStripSeparator());
 
-        var magnify = new Forms.ToolStripMenuItem("Ampliação dos ícones") { Checked = settings.Magnification };
-        magnify.Click += (_, _) => magnify.Checked = onToggleMagnification();
+        foreach (var t in toggles)
+        {
+            var item = new Forms.ToolStripMenuItem(t.Label) { Checked = t.Get() };
+            item.Click += (_, _) =>
+            {
+                t.Set(!t.Get());
+                item.Checked = t.Get();
+            };
+            menu.Items.Add(item);
+        }
 
+        menu.Items.Add(new Forms.ToolStripSeparator());
         var exit = new Forms.ToolStripMenuItem("Sair do MacDock");
         exit.Click += (_, _) => onExit();
-
-        menu.Items.Add(config);
-        menu.Items.Add(magnify);
-        menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(exit);
 
         _icon = new Forms.NotifyIcon

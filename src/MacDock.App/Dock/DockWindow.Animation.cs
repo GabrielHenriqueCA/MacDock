@@ -27,6 +27,12 @@ public partial class DockWindow
 
     private static readonly bool DebugLog = Environment.GetEnvironmentVariable("MACDOCK_DEBUG") == "1";
 
+    /// <summary>Contadores de diagnóstico (MACDOCK_DEBUG=1), escritos no log a cada 10 s.</summary>
+    internal static class DebugCounters
+    {
+        public static int Frames, Refreshes, Events, RelevantEvents;
+    }
+
     private void EnsureAnimating()
     {
         if (_animating || _shuttingDown) return;
@@ -46,6 +52,7 @@ public partial class DockWindow
     /// <summary>Quadro de animação (sincronizado com o vsync do WPF, ~60 fps).</summary>
     private void OnRendering(object? sender, EventArgs e)
     {
+        if (DebugLog) DebugCounters.Frames++;
         double now = _clock.Elapsed.TotalSeconds;
         double dt = Math.Clamp(now - _lastTick, 0, 0.1);
         _lastTick = now;
@@ -70,7 +77,7 @@ public partial class DockWindow
 
         bool bouncing = _items.Any(i => i.BounceStart != null);
         bool removing = _items.Any(i => i.Removing);
-        bool busy = _hovering || _dragging || _amount != target || _amount > 0 || bouncing || removing || slotsBusy;
+        bool busy = _hovering || _dragging || _pressItem != null || _amount != target || _amount > 0 || bouncing || removing || slotsBusy;
         if (!busy)
         {
             StopAnimating();
@@ -170,7 +177,7 @@ public partial class DockWindow
             double size = icon * slot.Scale;
             double x = slot.Left + (slot.Width - size) / 2;
             double y = iconBottom - size - BounceOffset(item, icon);
-            double opacity = 1;
+            double opacity = item == _pressItem && !_dragging ? 0.62 : 1; // escurece ao pressionar (macOS)
             double poof = 1;
 
             if (item.Removing)

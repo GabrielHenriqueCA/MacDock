@@ -1,61 +1,63 @@
 # Estado do MacDock
 
-Atualizado em 2026-12-12 (rodada 1: Dock).
+Atualizado em 2026-12-13 (rodada 2: interface macOS, substituir a barra, iniciar com o Windows).
 
 ## Feito
 
+### Rodada 1
 - Solução `MacDock.sln`: `src/MacDock.Core`, `src/MacDock.App`, `tests/MacDock.Core.Tests`.
-- Core
-  - Enumeração de janelas (EnumWindows) com filtro da barra: visível, não cloaked (DWMWA_CLOAKED),
-    título, WS_EX_TOOLWINDOW, owner, WS_EX_NOACTIVATE, WS_EX_APPWINDOW, classes do shell, próprio processo.
-  - Identidade do app por AUMID (propriedade da janela, GetApplicationUserModelId do processo,
-    CoreWindow filha para UWP no ApplicationFrameHost) e caminho do exe; agrupamento por app.
-  - Ícones 256 px via IShellItemImageFactory (exe, lnk, `shell:AppsFolder\AUMID`), SHGetFileInfo como
-    alternativa, Lixeira cheia/vazia via SHGetStockIconInfo + SHDefExtractIcon.
-  - Eventos via SetWinEventHook (foreground, create/destroy/show/hide, namechange, minimize, cloak),
-    com debounce de 120 ms no App e varredura de segurança a cada 3 s.
-  - Leitura dos fixados (.lnk) da barra com IShellLinkW/IPropertyStore, nome localizado.
-  - Lógica pura testada: curva de ampliação, layout, ordenação, ordem estável, settings.
-- App (WPF)
-  - Janela de conteúdo layered, topmost, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, largura total do monitor
-    principal, embaixo, PerMonitorV2.
-  - Janela de fundo Win32 + Windows.UI.Composition (HostBackdropBrush + tinta, recorte arredondado 18 px).
-  - Ampliação macOS, balão com nome, bolinha de execução, separadores, Lixeira, pulo ao abrir.
-  - Clique abre/foca/minimiza, clique do meio nova instância, menu de contexto, arrastar para reordenar
-    e para fora para remover, settings.json, ícone na bandeja (Configurações placeholder, Ampliação, Sair).
-- 51 testes xUnit passando.
+- Enumeração e filtro de janelas, identidade por AUMID/exe, ícones 256 px, SetWinEventHook,
+  leitura dos fixados, ampliação macOS, vidro via Windows.UI.Composition, menu, arrastar, bandeja.
 
-## Verificado na máquina do Gabs
+### Rodada 2
+- **Ícones uniformes** (`IconNormalizer` no Core, `IconTiles` no App): recorte da margem
+  transparente; bloco quadrado vira squircle (superelipse n=5); demais ícones vão sobre placa.
+- **Dock menor:** `IconSize` padrão 42 (settings v1 com 48 migra para 42).
+- **Launchpad** (`LaunchpadWindow`, `AppsCatalog`): `shell:AppsFolder` via IEnumShellItems, filtro de
+  desinstaladores/ajuda/links, ordenação pt-BR, páginas 7x5, busca, ícones em thread STA.
+- **Seletor de janelas** (`WindowPicker`): miniaturas ao vivo com DwmRegisterThumbnail.
+- **Menus estilo macOS** (`App.xaml`): fundo escuro arredondado, submenu Opções ›.
+- **Sincronizar fixados:** FileSystemWatcher em `User Pinned\TaskBar` (cria/renomeia adiciona, apaga remove).
+- **Barra nativa desativada** (`NativeTaskbar`): ABM_SETSTATE autohide + SW_HIDE em Shell_TrayWnd e
+  Shell_SecondaryTrayWnd, re-esconde quando o Explorer mostra de novo; estado original em
+  `%APPDATA%\MacDock\native-taskbar.json`, restaurado ao sair, em exceção não tratada e na próxima abertura.
+- **AppBar** (`AppBar`): reserva a faixa do Dock na área de trabalho.
+- **Tela cheia** (`FullscreenDetector` + ABN_FULLSCREENAPP): esconde Dock e vidro quando a janela da
+  frente cobre o monitor principal (vídeo, jogo).
+- **Iniciar com o Windows** (`StartupRegistration`): HKCU Run `MacDock`, só fora de `bin\`/`obj\`.
+  Instalação em `%LOCALAPPDATA%\Programs\MacDock` (publish ReadyToRun).
+- **Otimização:** estado da Lixeira lido do registro (SHQueryRecycleBin custava ~140 ms por varredura),
+  GC não concorrente, TieredPGO, só recursos pt-BR/en.
+- 91 testes xUnit passando.
 
-- Dock aparece centralizado embaixo com os fixados (Explorador de Arquivos, Microsoft Edge), apps abertos
-  com bolinha e a Lixeira (prints em tela).
-- Ampliação ao passar o mouse e balão com nome (prints).
-- Clique no Explorador fechado abriu a janela e ela ficou em primeiro plano.
-- settings.json criado em `%APPDATA%\MacDock`.
+## Verificado na máquina do Gabs (2026-12-13)
+
+- Build Release sem avisos; `dotnet test`: 91/91.
+- Versão instalada: barra nativa visível=False, ABM_GETSTATE=1, área de trabalho 0,0,1920,1020.
+- Print: ícones uniformes (Explorador e Edge em placa, Peba recortado), Launchpad em 2º, Dock menor.
+- `--teste-seletor`: seletor com as 2 janelas do Terminal e miniaturas ao vivo (print).
+- `--listar-apps`: 156 apps em 577 ms, nomes em português.
+- Ocioso: 125 ms de CPU em 20 s (~0,6% de um núcleo), 72 MB privados.
+
+## Não verificado interativamente
+
+Para não mexer no mouse do Gabs: visual do Launchpad aberto, menus e submenu, vídeo real em tela
+cheia, fixar pelo menu Iniciar, arrastar com o Launchpad entre fixados, início após reiniciar.
 
 ## Decisões e descobertas
 
-- **Blur com cantos arredondados:** nesta build (26300), DWMWA_SYSTEMBACKDROP_TYPE e
-  SetWindowCompositionAttribute ignoram SetWindowRgn (cantos quadrados, inclusive em janela Win32 pura).
-  Solução: Windows.UI.Composition com clip geométrico arredondado (`BackdropWindow.cs`). Por isso o App
-  usa TFM `net8.0-windows10.0.22621.0`.
-- **Efeitos de transparência estão desligados** no Windows do Gabs (`EnableTransparency = 0`): o
-  Windows não fornece blur. O Dock detecta isso e usa vidro translúcido sem blur; liga o blur sozinho
-  quando a opção for ativada (UserPreferenceChanged).
-- Clique em app ativo minimiza (padrão do Windows, não do macOS).
-- Rodar o build Release enquanto o MacDock está aberto falha por arquivo em uso: feche pela bandeja antes.
+- Nesta build (26300) o blur do DWM ignora SetWindowRgn: daí a janela de fundo com Composition.
+- `EnableTransparency = 0` no Windows do Gabs: sem blur, vidro translúcido; troca sozinho.
+- Esconder a barra é feito pelo app (pedido do Gabs na rodada 2), sem tocar em `scripts/`.
+- Matar o processo com taskkill /F pula a restauração; a próxima abertura recupera pelo json.
+- Nunca enviar WM_CLOSE para janela achada por "foreground" em scripts de teste (incidente com o Edge).
 
 ## Falta
 
-- **Rodada 2: barra de menu** em `src/MacDock.App/MenuBar/` (menu do app ativo, relógio, status).
-- Ocultar automaticamente (`AutoHide`): só o campo existe.
-- Reservar espaço na tela (AppBar, SHAppBarMessage) para janelas maximizadas não ficarem atrás do Dock.
-- Tela de Configurações (hoje é placeholder na bandeja).
-- Ordem dos fixados importados segue o nome do arquivo, não a ordem real da barra (blob binário em
-  `Taskband\Favorites` no registro).
-- Apps fixados da Store que não são .lnk (ficam no registro Taskband) não são importados.
-- Sincronizar quando o usuário fixa algo pelo menu Iniciar (observar a pasta `User Pinned\TaskBar`).
-- Arrastar app aberto não fixado para a área de fixados (fixar arrastando).
-- Miniaturas de janelas, badges de notificação, minimizar para dentro do Dock (efeito gênio).
-- Vários monitores: hoje só o principal.
-- Esconder a barra nativa: responsabilidade de `scripts/` (outro agente).
+- Barra de menu em `src/MacDock.App/MenuBar/`.
+- Ocultar automaticamente (`AutoHide`).
+- Tela de Configurações.
+- Fixados da Store que não são .lnk (registro Taskband) não são importados nem sincronizados.
+- Ordem real dos fixados importados (blob `Taskband\Favorites`).
+- Vários monitores: hoje só o principal (tela cheia em monitor secundário não esconde o Dock).
+- Badges de notificação, efeito gênio, fixar arrastando.

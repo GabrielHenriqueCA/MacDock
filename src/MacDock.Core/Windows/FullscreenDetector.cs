@@ -1,0 +1,41 @@
+using MacDock.Core.Native;
+
+namespace MacDock.Core.Windows;
+
+/// <summary>Detecta app em tela cheia (vídeo, jogo, apresentação) para o Dock sumir.</summary>
+public static class FullscreenDetector
+{
+    private static readonly HashSet<string> ShellClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd",
+        "Windows.UI.Core.CoreWindow", // menu Iniciar, central de ações etc.
+        "XamlExplorerHostIslandWindow", "ForegroundStaging",
+    };
+
+    /// <summary>Regra pura: a janela cobre o monitor inteiro e não é do shell.</summary>
+    public static bool IsFullscreen(RECT window, RECT monitor, string className)
+    {
+        if (ShellClasses.Contains(className)) return false;
+        if (monitor.Width <= 0 || monitor.Height <= 0) return false;
+        return window.Left <= monitor.Left && window.Top <= monitor.Top
+            && window.Right >= monitor.Right && window.Bottom >= monitor.Bottom;
+    }
+
+    public static bool IsForegroundFullscreen(uint ownProcessId)
+    {
+        IntPtr fg = User32.GetForegroundWindow();
+        if (fg == IntPtr.Zero || !User32.IsWindowVisible(fg) || User32.IsIconic(fg)) return false;
+        User32.GetWindowThreadProcessId(fg, out uint pid);
+        if (pid == ownProcessId) return false; // o Launchpad do próprio MacDock não esconde o Dock
+        if (!User32.GetWindowRect(fg, out RECT wr)) return false;
+
+        IntPtr mon = User32.MonitorFromWindow(fg, User32.MONITOR_DEFAULTTONEAREST);
+        var mi = new MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<MONITORINFO>() };
+        if (!User32.GetMonitorInfoW(mon, ref mi)) return false;
+
+        // Só importa o monitor onde o Dock está (o principal).
+        IntPtr primary = User32.MonitorFromPoint(new POINT { X = 0, Y = 0 }, User32.MONITOR_DEFAULTTOPRIMARY);
+        if (mon != primary) return false;
+        return IsFullscreen(wr, mi.rcMonitor, User32.GetClassName(fg));
+    }
+}

@@ -1,20 +1,29 @@
-using System.Windows;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using MacDock.Core.Icons;
 using MacDock.Core.Settings;
+using MacDock.Core.Shell;
 using MacDock.Core.Windows;
 
 namespace MacDock.App.Dock;
 
-/// <summary>Converte ícones do Core em ImageSource do WPF e guarda em cache.</summary>
+/// <summary>Extrai, uniformiza (placa squircle) e guarda em cache os ícones do Dock e do Launchpad.</summary>
 internal sealed class IconCache
 {
     private readonly Dictionary<string, ImageSource> _cache = new(StringComparer.OrdinalIgnoreCase);
-    private ImageSource? _fallback;
+    private readonly bool _dark;
+    private readonly int _canvas;
+
+    /// <param name="canvas">Lado em pixels da imagem final (128 basta para 42 px × 1,8 em 100–150% de escala).</param>
+    public IconCache(bool dark, int canvas)
+    {
+        _dark = dark;
+        _canvas = canvas;
+    }
+
+    public const int LaunchpadCanvas = 128;
 
     public ImageSource ForPinned(PinnedApp app)
-        => Get("pin:" + app.LaunchPath, () =>
+        => Get("pin:" + app.LaunchPath, TileMode.App, _canvas, () =>
             IconExtractor.FromShellPath(app.LaunchPath)
             ?? (app.Aumid != null ? IconExtractor.FromAumid(app.Aumid) : null)
             ?? (app.ExePath != null ? IconExtractor.FromShellPath(app.ExePath) : null));
@@ -22,7 +31,7 @@ internal sealed class IconCache
     public ImageSource ForGroup(AppGroup group)
     {
         var id = group.Identity;
-        return Get("grp:" + id.Key, () =>
+        return Get("grp:" + id.Key, TileMode.App, _canvas, () =>
         {
             bool preferAumid = group.IsPackaged || AppIdentity.IsHostExecutable(id.ExePath) || string.IsNullOrEmpty(id.ExePath);
             IconBitmap? bmp = null;
@@ -34,43 +43,49 @@ internal sealed class IconCache
     }
 
     public ImageSource RecycleBin(bool full)
-        => Get(full ? "trash:full" : "trash:empty", () => IconExtractor.RecycleBin(full));
+        => Get(full ? "trash:full" : "trash:empty", TileMode.Bare, _canvas, () => IconExtractor.RecycleBin(full));
 
-    private ImageSource Get(string key, Func<IconBitmap?> factory)
+    public ImageSource Launchpad()
+    {
+        if (_cache.TryGetValue("launchpad", out var c)) return c;
+        return _cache["launchpad"] = IconTiles.Launchpad(_dark, _canvas);
+    }
+
+    /// <summary>Ícone do Launchpad já pronto, se estiver em cache.</summary>
+    public ImageSource? TryGetApp(AppEntry app) => _cache.TryGetValue(AppKey(app), out var c) ? c : null;
+
+    /// <summary>Compõe (thread da UI) um ícone extraído em segundo plano para o Launchpad.</summary>
+    public ImageSource StoreApp(AppEntry app, IconBitmap? bmp)
+    {
+        string key = AppKey(app);
+        if (_cache.TryGetValue(key, out var c)) return c;
+        return _cache[key] = bmp != null ? IconTiles.Compose(bmp, _dark, TileMode.App, LaunchpadCanvas) : Generic(LaunchpadCanvas);
+    }
+
+    private static string AppKey(AppEntry app) => "app:" + app.ParsingName;
+
+    private ImageSource Get(string key, TileMode mode, int canvas, Func<IconBitmap?> factory)
     {
         if (_cache.TryGetValue(key, out var cached)) return cached;
         ImageSource result;
         try
         {
             var bmp = factory();
-            result = bmp != null ? ToBitmapSource(bmp) : Fallback();
+            result = bmp != null ? IconTiles.Compose(bmp, _dark, mode, canvas) : Generic(canvas);
         }
         catch (Exception ex)
         {
             Log.Write($"Falha ao extrair ícone {key}: {ex.Message}");
-            result = Fallback();
+            result = Generic(canvas);
         }
         _cache[key] = result;
         return result;
     }
 
-    private static BitmapSource ToBitmapSource(IconBitmap bmp)
+    private ImageSource Generic(int canvas)
     {
-        var src = BitmapSource.Create(bmp.Width, bmp.Height, 96, 96, PixelFormats.Pbgra32, null, bmp.Pixels, bmp.Width * 4);
-        src.Freeze();
-        return src;
-    }
-
-    /// <summary>Ícone genérico: quadrado arredondado cinza.</summary>
-    private ImageSource Fallback()
-    {
-        if (_fallback != null) return _fallback;
-        var geo = new RectangleGeometry(new Rect(0, 0, 100, 100), 22, 22);
-        var brush = new LinearGradientBrush(Color.FromRgb(0x9A, 0x9A, 0xA0), Color.FromRgb(0x5E, 0x5E, 0x66), 90);
-        var drawing = new GeometryDrawing(brush, null, geo);
-        var img = new DrawingImage(drawing);
-        img.Freeze();
-        _fallback = img;
-        return img;
+        string key = "generic:" + canvas;
+        if (_cache.TryGetValue(key, out var c)) return c;
+        return _cache[key] = IconTiles.Generic(_dark, canvas);
     }
 }

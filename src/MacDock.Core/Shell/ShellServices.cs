@@ -7,6 +7,49 @@ namespace MacDock.Core.Shell;
 
 public static class RecycleBinService
 {
+    private const string IconKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\DefaultIcon";
+    private static DateTime _lastSlowQuery = DateTime.MinValue;
+    private static bool _lastSlowResult = true;
+
+    /// <summary>
+    /// Barato (leitura de registro): o Explorer troca o ícone padrão da Lixeira entre "full" e
+    /// "empty". Se a chave não existir, usa SHQueryRecycleBin no máximo a cada 60 s (ela varre
+    /// todos os discos e custa ~140 ms).
+    /// </summary>
+    public static bool IsEmptyFast()
+    {
+        bool? state = StateFromRegistry();
+        if (state.HasValue) return state.Value;
+        if ((DateTime.UtcNow - _lastSlowQuery).TotalSeconds >= 60)
+        {
+            _lastSlowQuery = DateTime.UtcNow;
+            _lastSlowResult = IsEmpty();
+        }
+        return _lastSlowResult;
+    }
+
+    /// <summary>Regra pura: vazia se o ícone atual não é o de "cheia". Null se faltar dado.</summary>
+    public static bool? IsEmptyFromIcons(string? current, string? full)
+    {
+        if (string.IsNullOrWhiteSpace(current) || string.IsNullOrWhiteSpace(full)) return null;
+        return !string.Equals(current.Trim(), full.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool? StateFromRegistry()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(IconKey);
+            if (key == null) return null;
+            var opts = Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames;
+            return IsEmptyFromIcons(key.GetValue(null, null, opts) as string, key.GetValue("full", null, opts) as string);
+        }
+        catch (System.Security.SecurityException)
+        {
+            return null;
+        }
+    }
+
     public static bool IsEmpty()
     {
         var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };

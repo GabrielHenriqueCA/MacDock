@@ -11,7 +11,7 @@ public sealed class SettingsStoreTests : IDisposable
     public void ArquivoInexistente_DevolvePadroes()
     {
         var s = new SettingsStore(FilePath).Load();
-        Assert.Equal(48, s.IconSize);
+        Assert.Equal(DockSettings.DefaultIconSize, s.IconSize);
         Assert.True(s.Magnification);
         Assert.False(s.AutoHide);
         Assert.Equal(1.8, s.MaxScale);
@@ -55,7 +55,7 @@ public sealed class SettingsStoreTests : IDisposable
         Directory.CreateDirectory(_dir);
         File.WriteAllText(FilePath, "{ isso não é json");
         var s = new SettingsStore(FilePath).Load();
-        Assert.Equal(48, s.IconSize);
+        Assert.Equal(DockSettings.DefaultIconSize, s.IconSize);
     }
 
     [Fact]

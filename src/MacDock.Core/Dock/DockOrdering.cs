@@ -8,6 +8,7 @@ public enum DockItemKind
     Running,
     Separator,
     Trash,
+    Launchpad,
 }
 
 /// <summary>
@@ -18,13 +19,14 @@ public sealed record DockSlot(DockItemKind Kind, int PinnedIndex, IReadOnlyList<
 
 /// <summary>
 /// Ordem do Dock: fixados | separador | abertos não fixados | separador | Lixeira.
-/// O segundo separador só aparece se houver abertos não fixados.
+/// O segundo separador só aparece se houver abertos não fixados. O Launchpad (opcional) vai depois do primeiro fixado.
 /// </summary>
 public static class DockOrdering
 {
     public static IReadOnlyList<DockSlot> Build(
         IReadOnlyList<AppIdentity> pinned,
-        IReadOnlyList<KeyValuePair<string, AppIdentity>> running)
+        IReadOnlyList<KeyValuePair<string, AppIdentity>> running,
+        bool launchpad = false)
     {
         var pinnedGroups = new List<string>[pinned.Count];
         for (int i = 0; i < pinned.Count; i++) pinnedGroups[i] = new List<string>();
@@ -49,6 +51,10 @@ public static class DockOrdering
         var result = new List<DockSlot>(pinned.Count + unpinned.Count + 3);
         for (int i = 0; i < pinned.Count; i++)
             result.Add(new DockSlot(DockItemKind.Pinned, i, pinnedGroups[i]));
+
+        // Launchpad logo depois do primeiro fixado (no macOS: Finder, Launchpad, ...).
+        if (launchpad)
+            result.Insert(Math.Min(1, pinned.Count), new DockSlot(DockItemKind.Launchpad, -1, Array.Empty<string>()));
 
         result.Add(new DockSlot(DockItemKind.Separator, -1, Array.Empty<string>()));
 

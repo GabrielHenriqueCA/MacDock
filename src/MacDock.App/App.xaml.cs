@@ -1,9 +1,11 @@
+using System.Runtime;
 using System.Windows;
 using System.Windows.Threading;
 using MacDock.App.Dock;
 using MacDock.App.Tray;
 using MacDock.Core.Pinned;
 using MacDock.Core.Settings;
+using MacDock.Core.Shell;
 
 namespace MacDock.App;
 
@@ -12,10 +14,44 @@ public partial class App : Application
     private Mutex? _singleInstance;
     private DockWindow? _dock;
     private TrayIcon? _tray;
+    private DockSettings? _settings;
+    private SettingsStore? _store;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        if (e.Args.Contains("--listar-apps"))
+        {
+            // Diagnóstico: escreve no log os apps que o Launchpad mostraria e sai.
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var apps = AppsCatalog.Enumerate();
+            Log.Write($"[listar-apps] {apps.Count} apps em {sw.ElapsedMilliseconds} ms: " +
+                      string.Join(" | ", apps.Take(40).Select(a => a.Name)));
+            Shutdown();
+            return;
+        }
+
+        if (e.Args.Contains("--teste-seletor"))
+        {
+            // Diagnóstico: mostra o seletor de janelas do app com mais janelas por 5 s e sai.
+            var groups = new MacDock.Core.Windows.WindowService().GetGroups((uint)Environment.ProcessId);
+            var g = groups.OrderByDescending(x => x.Windows.Count).FirstOrDefault();
+            if (g == null)
+            {
+                Shutdown();
+                return;
+            }
+            var icons = new IconCache(!DockTheme.SystemIsLight(), 128);
+            var picker = new WindowPicker(g.DisplayName, g.Windows, icons.ForGroup(g), IntPtr.Zero, !DockTheme.SystemIsLight());
+            picker.ShowAbove(new Point(SystemParameters.PrimaryScreenWidth / 2, SystemParameters.PrimaryScreenHeight - 90),
+                new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight));
+            Log.Write($"[teste-seletor] {g.DisplayName}: {g.Windows.Count} janelas");
+            var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            t.Tick += (_, _) => Shutdown();
+            t.Start();
+            return;
+        }
 
         _singleInstance = new Mutex(true, @"Local\MacDock.SingleInstance", out bool created);
         if (!created)
@@ -25,34 +61,79 @@ public partial class App : Application
         }
 
         DispatcherUnhandledException += OnUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            Log.Write("Erro fatal: " + args.ExceptionObject);
+            _dock?.RestoreNativeTaskbar(); // nunca deixar a barra do Windows escondida
+        };
+        // O Windows encerrando a sessão: a barra volta sozinha no próximo login (autohide salvo pelo Explorer).
+        SessionEnding += (_, _) => _dock?.Shutdown();
 
-        var store = new SettingsStore(SettingsStore.DefaultPath);
-        var settings = store.Load();
-        if (!settings.PinnedInitialized)
+        _store = new SettingsStore(SettingsStore.DefaultPath);
+        _settings = _store.Load();
+        if (!_settings.PinnedInitialized)
         {
             // Primeira execução: importa os fixados atuais da barra de tarefas.
-            settings.Pinned = PinnedTaskbarReader.Read();
-            settings.PinnedInitialized = true;
+            _settings.Pinned = PinnedTaskbarReader.Read();
+            _settings.PinnedInitialized = true;
         }
         else
         {
             // Atalhos .lnk: mantém o nome localizado em dia (ex.: "Explorador de Arquivos").
-            foreach (var p in settings.Pinned.Where(p => p.LaunchPath.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && File.Exists(p.LaunchPath)))
+            foreach (var p in _settings.Pinned.Where(p => p.LaunchPath.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && File.Exists(p.LaunchPath)))
                 p.Name = PinnedTaskbarReader.DisplayName(p.LaunchPath);
         }
-        store.Save(settings);
+        _store.Save(_settings);
+        ApplyStartWithWindows();
 
-        _dock = new DockWindow(settings, store);
+        _dock = new DockWindow(_settings, _store);
         _dock.Start();
 
-        _tray = new TrayIcon(settings, onToggleMagnification: () =>
+        var settings = _settings;
+        var store = _store;
+        _tray = new TrayIcon(new[]
         {
-            settings.Magnification = !settings.Magnification;
-            store.Save(settings);
-            return settings.Magnification;
-        }, onExit: ExitApp);
+            new TrayToggle("Ampliação dos ícones", () => settings.Magnification, v =>
+            {
+                settings.Magnification = v;
+                store.Save(settings);
+            }),
+            new TrayToggle("Esconder a barra do Windows", () => _dock.NativeTaskbarHidden, v => _dock.NativeTaskbarHidden = v),
+            new TrayToggle("Iniciar com o Windows", () => settings.StartWithWindows, v =>
+            {
+                settings.StartWithWindows = v;
+                store.Save(settings);
+                ApplyStartWithWindows();
+            }),
+        }, ExitApp);
 
-        Log.Write($"MacDock iniciado. Fixados: {settings.Pinned.Count}. Configurações: {store.FilePath}");
+        Log.Write($"MacDock iniciado. Fixados: {_settings.Pinned.Count}. Configurações: {_store.FilePath}");
+
+        // Depois de montar a tela, devolve memória que só foi usada na inicialização.
+        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+        {
+            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: true);
+        });
+    }
+
+    /// <summary>
+    /// Registra em HKCU\...\Run só quando roda da pasta instalada (dotnet publish), para não apontar
+    /// para bin\ do projeto. Desligar remove o registro.
+    /// </summary>
+    private void ApplyStartWithWindows()
+    {
+        if (_settings == null) return;
+        try
+        {
+            string exe = Environment.ProcessPath ?? string.Empty;
+            if (!_settings.StartWithWindows) StartupRegistration.Unregister();
+            else if (StartupRegistration.IsInstalledPath(exe)) StartupRegistration.Register(exe);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            Log.Write("Falha ao configurar o início com o Windows: " + ex.Message);
+        }
     }
 
     private void ExitApp()
@@ -64,6 +145,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _dock?.Shutdown();
         _tray?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);

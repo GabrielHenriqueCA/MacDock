@@ -16,6 +16,11 @@
     <Product>MacDock</Product>
     <!-- WPF lê o DPI (PerMonitorV2) do app.manifest; o aviso é do analisador do WinForms. -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
+    <!-- Leve e rápido para ficar sempre aberto: GC de estação sem thread de fundo, PGO, só pt-BR/en. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+    <SatelliteResourceLanguages>pt-BR;en</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>

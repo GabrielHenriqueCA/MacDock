@@ -31,9 +31,27 @@ public sealed class DockSettings
     public const double MinIconSize = 24;
     public const double MaxIconSize = 128;
 
-    public int Version { get; set; } = 1;
+    public const int CurrentVersion = 2;
+    public const double DefaultIconSize = 42;
 
-    public double IconSize { get; set; } = 48;
+    public int Version { get; set; } = CurrentVersion;
+
+    public double IconSize { get; set; } = DefaultIconSize;
+
+    /// <summary>Esconde a barra de tarefas do Windows enquanto o MacDock roda (devolve ao sair).</summary>
+    public bool HideNativeTaskbar { get; set; } = true;
+
+    /// <summary>Reserva a faixa do Dock na tela para janelas maximizadas não ficarem atrás dele.</summary>
+    public bool ReserveScreenSpace { get; set; } = true;
+
+    /// <summary>Inicia com o Windows (HKCU\...\Run), quando rodando da pasta instalada.</summary>
+    public bool StartWithWindows { get; set; } = true;
+
+    /// <summary>Mostra o ícone do Launchpad (grade de apps).</summary>
+    public bool ShowLaunchpad { get; set; } = true;
+
+    /// <summary>Adiciona ao Dock o que for fixado na barra pelo menu Iniciar (pasta User Pinned\TaskBar).</summary>
+    public bool SyncTaskbarPins { get; set; } = true;
 
     public bool Magnification { get; set; } = true;
 
@@ -48,7 +66,13 @@ public sealed class DockSettings
 
     public void Normalize()
     {
-        if (double.IsNaN(IconSize) || IconSize <= 0) IconSize = 48;
+        if (Version < 2)
+        {
+            // v2: Dock um pouco menor (48 → 42) se o tamanho ainda era o padrão antigo.
+            if (Math.Abs(IconSize - 48) < 0.01) IconSize = DefaultIconSize;
+            Version = 2;
+        }
+        if (double.IsNaN(IconSize) || IconSize <= 0) IconSize = DefaultIconSize;
         IconSize = Math.Clamp(IconSize, MinIconSize, MaxIconSize);
         if (double.IsNaN(MaxScale)) MaxScale = 1.8;
         MaxScale = Math.Clamp(MaxScale, 1.0, 3.0);

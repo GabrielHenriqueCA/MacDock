@@ -4,7 +4,23 @@
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
 
-        <!-- Menu de contexto estilo macOS: escuro, translúcido, cantos arredondados. -->
+        <!-- Menus estilo macOS (modo escuro): painel translúcido, cantos de 9 px, itens de 22 px,
+             destaque azul arredondado, submenu com "›", separadores finos. -->
+        <SolidColorBrush x:Key="MenuBg" Color="#F02B2B2D" />
+        <SolidColorBrush x:Key="MenuBorder" Color="#2EFFFFFF" />
+        <SolidColorBrush x:Key="MenuText" Color="#F2FFFFFF" />
+        <SolidColorBrush x:Key="MenuAccent" Color="#FF1D63D8" />
+
+        <ControlTemplate x:Key="MenuPanel" TargetType="ContentControl">
+            <Border Margin="10,6,10,14" Padding="5" CornerRadius="9"
+                    Background="{StaticResource MenuBg}" BorderBrush="{StaticResource MenuBorder}" BorderThickness="1">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="20" ShadowDepth="6" Direction="270" Opacity="0.5" />
+                </Border.Effect>
+                <ContentPresenter />
+            </Border>
+        </ControlTemplate>
+
         <Style TargetType="ContextMenu">
             <Setter Property="OverridesDefaultStyle" Value="True" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
@@ -14,13 +30,9 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ContextMenu">
-                        <Border Margin="12" Padding="5" CornerRadius="10"
-                                Background="#F0262628" BorderBrush="#33FFFFFF" BorderThickness="1">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.45" />
-                            </Border.Effect>
-                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" MinWidth="180" />
-                        </Border>
+                        <ContentControl Template="{StaticResource MenuPanel}">
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" MinWidth="190" />
+                        </ContentControl>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -28,31 +40,48 @@
 
         <Style TargetType="MenuItem">
             <Setter Property="OverridesDefaultStyle" Value="True" />
-            <Setter Property="Foreground" Value="#F2FFFFFF" />
+            <Setter Property="Foreground" Value="{StaticResource MenuText}" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="MenuItem">
-                        <Border x:Name="Bd" CornerRadius="5" Padding="6,4,18,4" Background="Transparent">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="18" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="Check" Text="✓" Visibility="Hidden" Foreground="{TemplateBinding Foreground}" />
-                                <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="False"
-                                                  TextBlock.Foreground="{TemplateBinding Foreground}" />
-                            </Grid>
-                        </Border>
+                        <Grid SnapsToDevicePixels="True">
+                            <Border x:Name="Bd" CornerRadius="4" Padding="5,2,9,3" MinHeight="22" Background="Transparent">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="17" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="Check" Text="✓" FontSize="12" VerticalAlignment="Center"
+                                               Visibility="Hidden" Foreground="{TemplateBinding Foreground}" />
+                                    <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="False"
+                                                      VerticalAlignment="Center" TextBlock.Foreground="{TemplateBinding Foreground}" />
+                                    <TextBlock x:Name="Arrow" Grid.Column="2" Text="›" FontSize="16" Margin="22,-3,0,0"
+                                               Visibility="Collapsed" Foreground="{TemplateBinding Foreground}" />
+                                </Grid>
+                            </Border>
+                            <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="-6" VerticalOffset="-12"
+                                   AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
+                                   IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ContentControl Template="{StaticResource MenuPanel}">
+                                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" MinWidth="170" />
+                                </ContentControl>
+                            </Popup>
+                        </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="Role" Value="SubmenuHeader">
+                                <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
+                            </Trigger>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#FF0A64D6" />
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource MenuAccent}" />
                                 <Setter Property="Foreground" Value="White" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Check" Property="Visibility" Value="Visible" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Foreground" Value="#66FFFFFF" />
+                                <Setter Property="Foreground" Value="#59FFFFFF" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -64,10 +93,17 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Separator">
-                        <Rectangle Height="1" Margin="8,4" Fill="#26FFFFFF" />
+                        <Rectangle Height="1" Margin="9,5" Fill="#1FFFFFFF" />
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <!-- Cabeçalho cinza não clicável (ex.: "Janelas"). -->
+        <Style x:Key="MenuHeader" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+            <Setter Property="IsEnabled" Value="False" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
 
     </Application.Resources>

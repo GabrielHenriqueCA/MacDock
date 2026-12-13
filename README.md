@@ -1,12 +1,13 @@
 # MacDock
 
-Dock estilo macOS para o Windows 11, em C# WPF (.NET 8), só com APIs públicas do Win32/DWM
-(sem serviço, driver ou injeção de DLL no Explorer). A barra de menu chega na rodada 2.
+Dock estilo macOS que substitui a barra de tarefas do Windows 11, em C# WPF (.NET 8), só com APIs
+públicas do Win32/DWM (sem serviço, driver ou injeção de DLL no Explorer). A barra de menu ainda não
+foi feita (pasta `src/MacDock.App/MenuBar/` reservada).
 
 ## Requisitos
 
 - Windows 11 (testado na build Insider 26300)
-- .NET 8 SDK
+- .NET 8 SDK (para compilar) ou .NET 8 Desktop Runtime (para rodar)
 
 Nada é instalado globalmente. O único pacote NuGet é o xUnit, no projeto de testes.
 O App usa o TFM `net8.0-windows10.0.22621.0` para ter acesso à Windows.UI.Composition
@@ -20,7 +21,18 @@ dotnet test MacDock.sln -c Release
 dotnet run --project src/MacDock.App -c Release
 ```
 
-Para sair: ícone do MacDock na bandeja > **Sair do MacDock**.
+## Instalar (iniciar com o Windows)
+
+```powershell
+dotnet publish src/MacDock.App -c Release -r win-x64 --self-contained false -p:PublishReadyToRun=true -o "$env:LOCALAPPDATA\Programs\MacDock"
+& "$env:LOCALAPPDATA\Programs\MacDock\MacDock.exe"
+```
+
+Quando roda fora de `bin\`/`obj\`, o MacDock se registra em
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (valor `MacDock`). Desligue pela bandeja em
+**Iniciar com o Windows**. Antes de publicar de novo, feche o MacDock (arquivo em uso).
+
+Para sair: ícone do MacDock na bandeja > **Sair do MacDock** (a barra do Windows volta).
 
 ## Estrutura
 
@@ -28,57 +40,70 @@ Para sair: ícone do MacDock na bandeja > **Sair do MacDock**.
 MacDock.sln
 src/MacDock.Core/          biblioteca (net8.0-windows)
   Native/                  P/Invoke: user32, gdi32, kernel32, dwmapi, shell32, interfaces COM
-  Windows/                 enumeração e filtro de janelas, AUMID, grupos, eventos (SetWinEventHook), ações
-  Icons/                   ícones em 256 px (IShellItemImageFactory, shell:AppsFolder para apps da Store)
-  Pinned/                  leitura dos fixados da barra (.lnk em ...\User Pinned\TaskBar)
-  Shell/                   Lixeira (SHQueryRecycleBin) e abertura de apps
+  Windows/                 janelas, AUMID, grupos, eventos, ações, detecção de tela cheia
+  Icons/                   extração 256 px e normalização (recorte de margem, detecção de bloco)
+  Pinned/                  fixados da barra (.lnk em ...\User Pinned\TaskBar)
+  Shell/                   Lixeira, abrir apps, barra nativa, AppBar, Executar ao iniciar, catálogo de apps
   Dock/                    lógica pura: curva de ampliação, layout, ordenação
   Settings/                settings.json
 src/MacDock.App/           app WPF (ponto de entrada)
-  Dock/                    janela do Dock, janela de fundo (vidro), itens, ícones, tema
+  Dock/                    Dock, vidro, ícones uniformes, Launchpad, seletor de janelas, menus
   Tray/                    ícone na bandeja
-  MenuBar/                 reservado para a rodada 2
+  MenuBar/                 reservado
 tests/MacDock.Core.Tests/  xUnit da lógica pura
 docs/ai/STATE.md           estado atual e pendências
 ```
 
-`scripts/` (backup, restauração e esconder a barra nativa) é mantido por outro agente; ver `docs/scripts.md`.
+`scripts/` é mantido por outro agente; ver `docs/scripts.md`.
 
 ## Como funciona
 
-- **Ordem:** fixados | separador | abertos não fixados | separador | Lixeira.
-- **Primeira execução:** importa os fixados atuais da barra de tarefas.
-- **Ampliação:** curva de cosseno elevado (parecida com gaussiana), raio de 3 ícones, até 1,8x,
-  animada a cada quadro (vsync do WPF). Os ícones crescem para cima sem mexer na base e o painel
-  alarga para os dois lados, como no macOS.
-- **Clique (igual à barra do Windows):** app fechado abre (o ícone pula até a janela aparecer, no
-  máximo 5 s); app em segundo plano vem para frente (restaura se minimizado); app já ativo é
-  minimizado. Clique do meio abre nova instância.
-- **Botão direito:** janelas do app (✓ na ativa), Abrir nova janela, Mostrar no Explorer,
-  Manter no Dock / Remover do Dock, Sair (WM_CLOSE em todas as janelas do app).
-  Na Lixeira: Abrir e Esvaziar Lixeira.
-- **Arrastar:** reordena os fixados; arrastar para cima, para fora do Dock, remove com efeito sumindo.
-- **Foco:** as janelas do Dock são WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, então clicar não rouba o foco
-  (é isso que permite saber se o app clicado era o ativo).
-- **Vidro:** janela Win32 de fundo com Windows.UI.Composition (HostBackdropBrush + tinta, recorte
-  arredondado de 18 px com antialiasing). O blur só existe com **Configurações > Personalização >
-  Cores > Efeitos de transparência** ligado; desligado, o Dock usa vidro translúcido sem blur e troca
-  sozinho quando a opção muda.
-- **DPI:** PerMonitorV2 (app.manifest); posição calculada em pixels físicos do monitor principal.
+- **Ordem:** fixados (com o Launchpad em 2º) | separador | abertos não fixados | separador | Lixeira.
+- **Ícones uniformes:** todo ícone vira um squircle do mesmo tamanho. Ícones que já são um bloco
+  quadrado (ex.: Peba) são recortados no formato; os demais são desenhados sobre uma placa
+  arredondada, com sombra leve.
+- **Launchpad:** grade em tela cheia com todos os apps do `shell:AppsFolder`, páginas de 7x5, busca
+  digitando, roda do mouse ou setas para trocar de página, Enter abre o primeiro resultado, Esc ou
+  clique no fundo fecha. Botão direito: Manter no Dock.
+- **Várias janelas:** clicar num app com 2 ou mais janelas abre um seletor com miniaturas ao vivo
+  (DwmRegisterThumbnail) acima do ícone; clique escolhe, Esc fecha. Com 1 janela: foca, ou minimiza
+  se já estava ativa. App fechado abre (o ícone pula).
+- **Menu (botão direito, visual escuro do macOS):** janelas do app (✓ na da frente), Opções ›
+  (Manter no Dock, Mostrar no Explorador), Nova Janela, Mostrar Todas as Janelas, Ocultar, Encerrar.
+- **Fixar pelo menu Iniciar:** o MacDock observa `User Pinned\TaskBar`; fixar na barra pelo Iniciar
+  adiciona ao Dock e desafixar remove.
+- **Barra do Windows desativada:** o MacDock põe a barra nativa em ocultar automaticamente e a
+  esconde (SW_HIDE). O estado original fica em `%APPDATA%\MacDock\native-taskbar.json` e é
+  restaurado ao sair, ao desligar a opção na bandeja ou na próxima abertura, se o app tiver caído.
+- **Espaço reservado:** o Dock se registra como AppBar, então janelas maximizadas param acima dele.
+- **Tela cheia:** vídeo ou jogo em tela cheia no monitor principal esconde o Dock; ele volta ao sair.
+- **Arrastar:** reordena os fixados; arrastar para fora do Dock remove.
+- **Vidro:** Windows.UI.Composition com recorte arredondado. O blur exige **Efeitos de
+  transparência** ligado; desligado, o Dock usa vidro translúcido sem blur.
+- **Desempenho (medido):** abre em cerca de 1,8 s, ocioso usa cerca de 0,6% de um núcleo e 72 MB
+  de memória privada.
 
 ## Configurações
 
-`%APPDATA%\MacDock\settings.json` (criado na primeira execução):
+`%APPDATA%\MacDock\settings.json`:
 
 | Campo | Padrão | O que faz |
 |---|---|---|
-| `IconSize` | 48 | tamanho base do ícone (24 a 128) |
+| `IconSize` | 42 | tamanho base do ícone (24 a 128) |
 | `Magnification` | true | ampliação ao passar o mouse (também na bandeja) |
 | `MaxScale` | 1.8 | escala máxima da ampliação (1 a 3) |
+| `HideNativeTaskbar` | true | esconde a barra do Windows (também na bandeja) |
+| `ReserveScreenSpace` | true | reserva a faixa do Dock (AppBar) |
+| `StartWithWindows` | true | registra no Executar ao iniciar (também na bandeja) |
+| `ShowLaunchpad` | true | mostra o ícone do Launchpad |
+| `SyncTaskbarPins` | true | sincroniza com os fixados pelo menu Iniciar |
 | `AutoHide` | false | ocultar automaticamente (ainda não implementado) |
-| `PinnedInitialized` | true | se false, reimporta os fixados da barra na próxima execução |
-| `Pinned` | | lista de fixados (nome, caminho de abertura, exe, AUMID) |
+| `Pinned` | | lista de fixados |
 
-Log de diagnóstico: `%APPDATA%\MacDock\macdock.log`.
-Variáveis de ambiente para diagnóstico: `MACDOCK_DEBUG=1` (log do hover) e
-`MACDOCK_BACKDROP=swca` (força o Acrylic antigo, com cantos quadrados nesta build).
+Log: `%APPDATA%\MacDock\macdock.log`. Diagnóstico: `MACDOCK_DEBUG=1` (contadores e tempos),
+`MACDOCK_BACKDROP=swca`, `MacDock.exe --listar-apps` (lista o catálogo no log) e
+`MacDock.exe --teste-seletor` (mostra o seletor do app com mais janelas por 5 s).
+
+## Se a barra do Windows não voltar
+
+Abra e feche o MacDock pela bandeja, ou desligue **Esconder a barra do Windows** na bandeja.
