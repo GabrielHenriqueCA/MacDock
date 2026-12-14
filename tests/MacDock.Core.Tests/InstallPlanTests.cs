@@ -30,6 +30,7 @@ public class InstallPlanTests
     [InlineData("--teste-launchpad")]
     [InlineData("--teste-fluidez")]
     [InlineData("--teste-seletor")]
+    [InlineData("--teste-instalador")]
     [InlineData("--listar-apps")]
     public void Flags_de_teste_nao_instalam(string flag) =>
         Assert.Equal(StartupAction.RunDock, InstallPlan.Decide(@"C:\Perfil\Downloads\MacDock.exe", new[] { flag }, Install));

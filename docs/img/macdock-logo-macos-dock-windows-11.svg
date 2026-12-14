@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>MacDock</title>
+  <!-- Logo original do MacDock: placa squircle escura com uma barra de dock de vidro e cinco blocos
+       seguindo a curva de ampliação. Licença MIT, como o resto do repositório. -->
+  <defs>
+    <linearGradient id="plate" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#2B2F6E"/>
+      <stop offset="0.55" stop-color="#151838"/>
+      <stop offset="1" stop-color="#0A0B1C"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="256" cy="250" r="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5B7CFF" stop-opacity="0.55"/>
+      <stop offset="0.45" stop-color="#7B4DFF" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#7B4DFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.10"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.08"/>
+    </linearGradient>
+    <linearGradient id="glassEdge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.12"/>
+    </linearGradient>
+    <linearGradient id="t1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8A7A"/><stop offset="1" stop-color="#F0436A"/></linearGradient>
+    <linearGradient id="t2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD36B"/><stop offset="1" stop-color="#FF9A3C"/></linearGradient>
+    <linearGradient id="t3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#62E6FF"/><stop offset="1" stop-color="#3A6BFF"/></linearGradient>
+    <linearGradient id="t4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7DF2BD"/><stop offset="1" stop-color="#17BE84"/></linearGradient>
+    <linearGradient id="t5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C3A8FF"/><stop offset="1" stop-color="#7A55F5"/></linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.45"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000010" flood-opacity="0.45"/>
+    </filter>
+    <clipPath id="plateClip">
+      <path d="M152 24H360C452 24 488 60 488 152V360C488 452 452 488 360 488H152C60 488 24 452 24 360V152C24 60 60 24 152 24Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- placa -->
+  <path d="M152 24H360C452 24 488 60 488 152V360C488 452 452 488 360 488H152C60 488 24 452 24 360V152C24 60 60 24 152 24Z" fill="url(#plate)"/>
+  <g clip-path="url(#plateClip)">
+    <rect x="0" y="0" width="512" height="512" fill="url(#glow)"/>
+  </g>
+  <path d="M152 26H360C450.5 26 486 61.5 486 152V360C486 450.5 450.5 486 360 486H152C61.5 486 26 450.5 26 360V152C26 61.5 61.5 26 152 26Z"
+        fill="none" stroke="url(#rim)" stroke-width="4"/>
+
+  <!-- barra de vidro -->
+  <rect x="48" y="248" width="416" height="112" rx="34" fill="url(#glass)"/>
+  <rect x="49.5" y="249.5" width="413" height="109" rx="32.5" fill="none" stroke="url(#glassEdge)" stroke-width="3"/>
+
+  <!-- blocos: 44, 76, 120, 76, 44 (curva de ampliação), base em y=336 -->
+  <g filter="url(#shadow)">
+    <rect x="62"  y="292" width="44"  height="44"  rx="12" fill="url(#t1)"/>
+    <rect x="113" y="260" width="76"  height="76"  rx="20" fill="url(#t2)"/>
+    <rect x="196" y="216" width="120" height="120" rx="31" fill="url(#t3)"/>
+    <rect x="323" y="260" width="76"  height="76"  rx="20" fill="url(#t4)"/>
+    <rect x="406" y="292" width="44"  height="44"  rx="12" fill="url(#t5)"/>
+  </g>
+  <g fill="url(#shine)">
+    <rect x="62"  y="292" width="44"  height="44"  rx="12"/>
+    <rect x="113" y="260" width="76"  height="76"  rx="20"/>
+    <rect x="196" y="216" width="120" height="120" rx="31"/>
+    <rect x="323" y="260" width="76"  height="76"  rx="20"/>
+    <rect x="406" y="292" width="44"  height="44"  rx="12"/>
+  </g>
+  <!-- indicador de app aberto -->
+  <circle cx="256" cy="348" r="5" fill="#FFFFFF" fill-opacity="0.9"/>
+</svg>

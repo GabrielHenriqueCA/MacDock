@@ -73,11 +73,20 @@ internal static class Installer
         }
     }
 
+    /// <summary>--teste-instalador: mostra a janela de instalação e sai sem instalar nem mexer em nada.</summary>
+    public static void PreviewAskInstall()
+    {
+        bool update = File.Exists(InstallPlan.InstalledExe);
+        bool answer = AskInstall(update);
+        Log.Write($"[teste-instalador] janela fechada (resposta={(answer ? "instalar" : "cancelar")}); nada foi instalado");
+    }
+
     private static bool AskInstall(bool update)
     {
         var win = new Window
         {
             Title = "Instalar o MacDock",
+            Icon = AppIcon.Frame(32),
             SizeToContent = SizeToContent.WidthAndHeight,
             ResizeMode = ResizeMode.NoResize,
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
@@ -85,11 +94,16 @@ internal static class Installer
             ShowInTaskbar = true,
         };
         var stack = new StackPanel { Margin = new Thickness(24, 20, 24, 18), MaxWidth = 460 };
-        stack.Children.Add(new TextBlock
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+        var logo = new Image { Source = AppIcon.Frame(64), Width = 64, Height = 64, Margin = new Thickness(0, 0, 14, 0) };
+        RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
+        header.Children.Add(logo);
+        header.Children.Add(new TextBlock
         {
             Text = update ? "Atualizar o MacDock?" : "Instalar o MacDock?",
-            FontSize = 20, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10),
+            FontSize = 20, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center,
         });
+        stack.Children.Add(header);
         stack.Children.Add(new TextBlock
         {
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10),

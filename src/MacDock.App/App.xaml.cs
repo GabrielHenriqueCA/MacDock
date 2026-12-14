@@ -33,6 +33,15 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Contains("--teste-instalador"))
+        {
+            // Diagnóstico: mostra a janela "Instalar o MacDock?" e sai sem instalar (InstallPlan trata
+            // --teste-* como diagnóstico, então HandleStartup acima nunca instala com esta flag).
+            Installer.PreviewAskInstall();
+            Shutdown();
+            return;
+        }
+
         if (e.Args.Contains("--listar-apps"))
         {
             // Diagnóstico: escreve no log os apps que o Launchpad mostraria e sai.

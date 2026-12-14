@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>MacDock (16 a 32 px)</title>
+  <!-- Versão simplificada do macdock-icon.svg para 16 a 32 px: placa sem margem, três blocos maiores,
+       sem sombra nem indicador. -->
+  <defs>
+    <linearGradient id="plate" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#363B85"/>
+      <stop offset="0.55" stop-color="#1A1D45"/>
+      <stop offset="1" stop-color="#0C0D22"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.14"/>
+    </linearGradient>
+    <linearGradient id="t1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8A7A"/><stop offset="1" stop-color="#F0436A"/></linearGradient>
+    <linearGradient id="t3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#62E6FF"/><stop offset="1" stop-color="#3A6BFF"/></linearGradient>
+    <linearGradient id="t4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7DF2BD"/><stop offset="1" stop-color="#17BE84"/></linearGradient>
+  </defs>
+  <path d="M152 0H360C470 0 512 42 512 152V360C512 470 470 512 360 512H152C42 512 0 470 0 360V152C0 42 42 0 152 0Z" fill="url(#plate)"/>
+  <path d="M152 10H360C463 10 502 49 502 152V360C502 463 463 502 360 502H152C49 502 10 463 10 360V152C10 49 49 10 152 10Z"
+        fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="20"/>
+  <rect x="32" y="232" width="448" height="168" rx="56" fill="url(#glass)"/>
+  <rect x="44"  y="280" width="88"  height="88"  rx="22" fill="url(#t1)"/>
+  <rect x="164" y="176" width="184" height="192" rx="44" fill="url(#t3)"/>
+  <rect x="380" y="280" width="88"  height="88"  rx="22" fill="url(#t4)"/>
+</svg>

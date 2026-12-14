@@ -11,6 +11,8 @@
     <!-- Só para o NotifyIcon da bandeja (faz parte do SDK, não é pacote NuGet). -->
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Logo do MacDock (gerado por build/Make-Icons.ps1 a partir de assets/brand). -->
+    <ApplicationIcon>Assets\MacDock.ico</ApplicationIcon>
     <RootNamespace>MacDock.App</RootNamespace>
     <AssemblyName>MacDock</AssemblyName>
     <Product>MacDock</Product>
@@ -48,6 +50,10 @@
 
   <ItemGroup>
     <None Include="MenuBar\README.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\MacDock.ico" />
   </ItemGroup>
 
   <ItemGroup>

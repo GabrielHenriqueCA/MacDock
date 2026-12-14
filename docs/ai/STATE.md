@@ -121,6 +121,19 @@ Atualizado em 2026-12-13 (rodada 3b: instalador de dois cliques).
   configurações de `%APPDATA%\MacDock` foram apagadas e recriadas com os padrões (os 2 fixados foram
   reimportados). Para clicar em MessageBox nos testes, usar BM_CLICK no HWND do botão.
 
+### Rodada 3c: identidade visual
+- Logo original em `assets/brand/`: `macdock-icon.svg` (mestre 512, placa squircle escura, barra de vidro e cinco
+  blocos na curva de ampliação), `macdock-icon-small.svg` (16 a 32 px: placa sem margem, três blocos),
+  `macdock-logo.svg` (ícone + nome em Geist, OFL, convertido em path), `macdock-mono.svg` e `banner.svg`.
+- `build/Make-Icons.ps1` rasteriza com o Edge headless (fundo transparente, cada tamanho desenhado no tamanho
+  final): `assets/brand/png/macdock-*.png`, `src/MacDock.App/Assets/MacDock.ico` (16 a 64 em BMP 32 bits, 256
+  em PNG, cabeçalho ICO escrito à mão), `docs/img/macdock-logo-macos-dock-windows-11.svg` e `docs/img/macdock-banner-macos-dock-windows-11.png` (1280x640, prévia social).
+- App: `ApplicationIcon` e Resource no csproj; `AppIcon` lê o .ico embutido. Janela do instalador com ícone e
+  logo de 64 px ao lado do título; bandeja usa o .ico em `SystemInformation.SmallIconSize` (o `CreateIcon`
+  desenhado à mão saiu).
+- `--teste-instalador`: mostra a janela de instalação e sai sem instalar (é `--teste-*`, então `InstallPlan`
+  devolve RunDock; teste em `InstallPlanTests`). 158 testes.
+
 ## Verificado na máquina de desenvolvimento (2026-12-13)
 
 - Build Release sem avisos; `dotnet test`: 91/91.

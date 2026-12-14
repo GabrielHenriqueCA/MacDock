@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>MacDock (uma cor)</title>
+  <!-- Versão em uma cor: a placa é sólida e a barra e os blocos são vazados. Troque o fill do path
+       da placa para mudar a cor. -->
+  <defs>
+    <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#FFFFFF"/>
+      <rect x="53" y="253" width="406" height="102" rx="29" fill="none" stroke="#000000" stroke-width="10"/>
+      <g fill="#FFFFFF">
+        <rect x="56"  y="286" width="56"  height="56"  rx="16"/>
+        <rect x="107" y="254" width="88"  height="88"  rx="24"/>
+        <rect x="190" y="210" width="132" height="132" rx="35"/>
+        <rect x="317" y="254" width="88"  height="88"  rx="24"/>
+        <rect x="400" y="286" width="56"  height="56"  rx="16"/>
+      </g>
+      <g fill="#000000">
+        <rect x="62"  y="292" width="44"  height="44"  rx="12"/>
+        <rect x="113" y="260" width="76"  height="76"  rx="20"/>
+        <rect x="196" y="216" width="120" height="120" rx="31"/>
+        <rect x="323" y="260" width="76"  height="76"  rx="20"/>
+        <rect x="406" y="292" width="44"  height="44"  rx="12"/>
+      </g>
+      <circle cx="256" cy="349" r="6" fill="#000000"/>
+    </mask>
+  </defs>
+  <path d="M152 24H360C452 24 488 60 488 152V360C488 452 452 488 360 488H152C60 488 24 452 24 360V152C24 60 60 24 152 24Z" fill="#14173A" mask="url(#cut)"/>
+</svg>
