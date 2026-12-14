@@ -167,6 +167,7 @@ Log: `%APPDATA%\MacDock\macdock.log`.
 | `MacDock.exe --listar-apps` | lists the app catalog to `%APPDATA%\MacDock\apps.txt` |
 | `MacDock.exe --teste-seletor` | shows the window picker for the app with the most windows for 5 s |
 | `MacDock.exe --teste-launchpad` | opens the Launchpad for 6 s |
+| `MacDock.exe --teste-instalador` | shows the install dialog with the logo and exits without installing anything |
 | `MacDock.exe --teste-fluidez` | test Dock with a simulated cursor; logs fps, hitches and CPU |
 | `MacDock.exe --teste-fluidez-launchpad` | flips Launchpad pages and measures |
 

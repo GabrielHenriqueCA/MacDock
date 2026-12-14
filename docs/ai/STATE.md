@@ -85,7 +85,7 @@ Atualizado em 2026-12-13 (rodada 3b: instalador de dois cliques).
 - Verificado: 117 testes passando; zip extraído roda `--listar-apps` (111 apps em apps.txt) sem depender do SDK;
   YAML dos workflows carrega; scripts sem erro de sintaxe.
 - NÃO verificado: Install/Uninstall de ponta a ponta (a máquina de desenvolvimento tem o MacDock real instalado e rodando; o
-  teste o fecharia e apagaria). Rodar numa VM/conta limpa antes de publicar. Falta `docs/img/dock.png` (print).
+  teste o fecharia e apagaria). Rodar numa VM/conta limpa antes de publicar. Print do Dock em `docs/img/macdock-screenshot-macos-dock-windows-11-taskbar.png`.
 - A política de execução padrão bloqueia `powershell -File x.ps1`; o README manda usar `-ExecutionPolicy Bypass`.
 
 ### Rodada 3a: auditoria de segurança e privacidade
@@ -133,6 +133,13 @@ Atualizado em 2026-12-13 (rodada 3b: instalador de dois cliques).
   desenhado à mão saiu).
 - `--teste-instalador`: mostra a janela de instalação e sai sem instalar (é `--teste-*`, então `InstallPlan`
   devolve RunDock; teste em `InstallPlanTests`). 158 testes.
+
+### Rodada 3d: README em inglês
+- `README.md` reescrito em inglês: selos, recursos, instalação com alertas, configurações, diagnóstico,
+  desempenho, segurança, diagrama mermaid, roadmap, FAQ e aviso de marca.
+- Imagens de `docs/img` renomeadas com nomes em inglês (logo, banner 1280x640 e print do Dock).
+- Rótulos da interface em português aparecem citados com a tradução entre parênteses.
+- Tabela de diagnóstico ganhou `--teste-instalador`.
 
 ## Verificado na máquina de desenvolvimento (2026-12-13)
 
