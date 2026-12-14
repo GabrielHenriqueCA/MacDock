@@ -1,77 +1,270 @@
-# MacDock
+<div align="center">
 
-**English summary:** MacDock is a macOS-style Dock that replaces the Windows 11 taskbar. It is written in
-C# (WPF, .NET 8) and uses only public Win32/DWM APIs (no service, driver or DLL injection). Download
-`MacDock-Setup-<version>-win-x64.exe` from the Releases page and double-click it (no admin rights, no .NET
-needed). Windows 11
-x64 only. The exe is unsigned, so SmartScreen may warn you. MIT licensed. The rest of this README is in
-Portuguese (Brazil).
+<img src="docs/img/macdock-logo-macos-dock-windows-11.svg" width="128" alt="MacDock logo: macOS-style Dock for Windows 11">
 
-## O que é
+# MacDock: macOS Dock for Windows 11
 
-Um Dock estilo macOS para o Windows 11: ícones ampliados ao passar o mouse, Launchpad em tela cheia,
-seletor de janelas com miniaturas ao vivo e vidro desfocado. Ele esconde a barra de tarefas nativa
-enquanto roda e a devolve ao sair. Feito só com APIs públicas do Win32/DWM.
+**A free, open source macOS-style Dock that replaces the Windows 11 taskbar, with magnification, a Launchpad and live window thumbnails.**
 
-![MacDock](docs/img/dock.png)
+[![Latest release](https://img.shields.io/github/v/release/GabrielHenriqueCA/MacDock?label=release)](https://github.com/GabrielHenriqueCA/MacDock/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/GabrielHenriqueCA/MacDock/ci.yml?branch=master&label=CI)](https://github.com/GabrielHenriqueCA/MacDock/actions/workflows/ci.yml)
+[![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Windows 11 x64](https://img.shields.io/badge/Windows%2011-x64-0078D4?logo=windows11&logoColor=white)](#requirements)
+[![.NET 8](https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet&logoColor=white)](#build-from-source)
+[![Downloads](https://img.shields.io/github/downloads/GabrielHenriqueCA/MacDock/total?label=downloads)](https://github.com/GabrielHenriqueCA/MacDock/releases)
 
-<!-- Placeholder: coloque um print em docs/img/dock.png -->
+[Download](https://github.com/GabrielHenriqueCA/MacDock/releases/latest) · [Features](#features) · [FAQ](#faq) · [Build](#build-from-source)
 
-## Requisitos
+<br>
 
-- Windows 11 x64
-- Nenhum .NET para instalar: o pacote da Release já traz tudo (autocontido)
+<img src="docs/img/macdock-banner-macos-dock-windows-11.png" alt="MacDock banner: the macOS Dock on Windows 11, lightweight and native">
 
-## Instalar
+<br><br>
 
-1. Baixe `MacDock-Setup.exe` (o arquivo `MacDock-Setup-<versão>-win-x64.exe`) na página de Releases:
-   https://github.com/GabrielHenriqueCA/MacDock/releases/latest
-2. Dê dois cliques nele e clique em **Instalar**.
-3. Se aparecer "O Windows protegeu o computador", clique em **Mais informações** > **Executar assim mesmo**
-   (o exe não é assinado).
+<!--
+  Dock screenshot: docs/img/macdock-screenshot-macos-dock-windows-11-taskbar.png
+  To retake it:
+  1. With MacDock running, press Win+Shift+S and pick rectangle mode.
+  2. Select only the Dock area (with a small margin of wallpaper).
+  3. Open the capture in Snipping Tool and save it as
+     docs/img/macdock-screenshot-macos-dock-windows-11-taskbar.png
+     (English, keyword-rich file name, for image search).
+-->
+<img src="docs/img/macdock-screenshot-macos-dock-windows-11-taskbar.png" alt="MacDock screenshot: macOS-style Dock replacing the Windows 11 taskbar">
 
-Não precisa de .NET nem de administrador. O MacDock se copia para `%LOCALAPPDATA%\Programs\MacDock`, cria o
-atalho no Menu Iniciar, aparece em **Configurações > Apps** e já abre o Dock. Na primeira abertura ele se
-registra para iniciar com o Windows (dá para desligar no ícone da bandeja, em **Iniciar com o Windows**).
-Para atualizar, rode o Setup de uma versão nova: ele fecha o MacDock aberto e substitui o exe.
+</div>
 
-Atenção: enquanto roda, o MacDock esconde a barra de tarefas do Windows. Para trazê-la de volta sem
-desinstalar, use a bandeja: **Esconder a barra do Windows** (desmarcar) ou **Sair do MacDock**.
+## Why MacDock
 
-### Alternativa avançada (zip + PowerShell)
+- **Light when idle.** At rest it uses about 0.5% of one CPU core and 68 MB of private memory.
+- **Smooth where it counts.** On a 360 Hz monitor, magnification runs at ~183 fps with no hitches over 25 ms.
+- **Installs without asking for anything.** One double-click exe: no admin rights and no .NET install,
+  because the package ships everything it needs.
+- **Stays out of Windows internals.** Only public Win32 and DWM APIs. No service, no driver, no DLL
+  injection into Explorer.
 
-A Release também traz `MacDock-<versão>-win-x64.zip` com o exe e os scripts `Install-MacDock.ps1` e
-`Uninstall-MacDock.ps1`:
+> [!NOTE]
+> The app's interface (tray menu, context menus, installer dialogs) is in Brazilian Portuguese. This README
+> quotes each label as it appears on screen, followed by its English meaning.
+
+## Features
+
+| | Feature | How it works |
+|---|---|---|
+| 🔍 | **Magnification** | Icons grow under the mouse, with an adjustable maximum scale (`MaxScale`). |
+| 🚀 | **Launchpad** | Full-screen grid over your blurred wallpaper, showing only installed apps (Store apps, programs and games). 7x5 pages, type to search, mouse wheel or arrow keys to change pages, Enter opens the first result, Esc or a click on the background closes it. |
+| 🪟 | **Window picker** | Clicking an app with 2 or more windows shows live thumbnails (DwmRegisterThumbnail) above its icon. With 1 window, it focuses it, or minimizes it if it was already active. A closed app launches and its icon bounces. |
+| 🧊 | **Glass** | Background drawn with Windows.UI.Composition and rounded clipping. The blur follows the Windows **Transparency effects** setting; with it off, the Dock uses translucent glass without blur. |
+| 📋 | **macOS-style menus** | Right-click: the app's windows (✓ on the front one), Opções › (Options: Keep in Dock, Show in Explorer), Nova Janela (New Window), Mostrar Todas as Janelas (Show All Windows), Ocultar (Hide), Encerrar (Quit). |
+| 📌 | **Pin sync** | Pinning an app to the taskbar from the Start menu adds it to the Dock; unpinning removes it. Drag to reorder pinned apps; drag one out of the Dock to remove it. |
+| 🎬 | **Full screen** | A video, F11 page or game in full screen on the primary monitor hides the Dock, and it comes back as soon as you leave. Maximized windows (with a title bar) don't count. |
+| ⬇️ | **Auto-hide** | Optional, from the tray: the Dock slides down when a window covers it and comes back from the bottom edge of the screen. |
+
+Uniform icons: every icon becomes a squircle of the same size. Icons that are already a square block are
+cropped to that shape; the rest sit on a rounded plate with a soft shadow.
+
+Dock order: pinned apps (with the Launchpad second) | separator | open apps that aren't pinned | separator |
+Recycle Bin.
+
+## Install
+
+### Requirements
+
+- Windows 11 x64.
+- No .NET to install: the release package is self-contained.
+
+### Three steps
+
+1. Download `MacDock-Setup-<version>-win-x64.exe` from the
+   [Releases page](https://github.com/GabrielHenriqueCA/MacDock/releases/latest).
+2. Double-click the file.
+3. Click **Instalar** (Install).
+
+> [!NOTE]
+> The exe isn't digitally signed, so Windows may show "Windows protected your PC". Click **More info** >
+> **Run anyway**.
+
+MacDock copies itself to `%LOCALAPPDATA%\Programs\MacDock`, adds a Start menu shortcut, shows up under
+**Settings > Apps** and opens the Dock. On first launch it registers itself to start with Windows; to turn
+that off, use **Iniciar com o Windows** (Start with Windows) in the tray icon menu. To update, run the Setup
+of a newer version: it closes the running MacDock and replaces the exe.
+
+> [!WARNING]
+> While it runs, MacDock hides the Windows taskbar. To bring it back without uninstalling, use the tray
+> icon: uncheck **Esconder a barra do Windows** (Hide the Windows taskbar) or click **Sair do MacDock**
+> (Quit MacDock). When you shut down or restart, the taskbar stays hidden so the next sign-in opens with
+> just the Dock.
+
+<details>
+<summary><strong>Advanced alternative: zip + PowerShell</strong></summary>
+
+Each release also ships `MacDock-<version>-win-x64.zip` with the exe and the scripts `Install-MacDock.ps1`
+and `Uninstall-MacDock.ps1`:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File Install-MacDock.ps1
 powershell -ExecutionPolicy Bypass -File Uninstall-MacDock.ps1 -RemoverDados
 ```
 
-O exe também aceita `--silencioso` (instalar ou desinstalar sem perguntas) e, junto de `--desinstalar`,
-`--apagar-dados`.
+The exe also accepts `--silencioso` (install or uninstall without prompts) and, together with
+`--desinstalar`, `--apagar-dados` (delete user data).
 
-## Desinstalar
+</details>
 
-- **Configurações > Apps > Aplicativos instalados > MacDock > Desinstalar**, ou
-- ícone do MacDock na bandeja > **Desinstalar o MacDock**.
+## Uninstall
 
-Ele fecha o MacDock, devolve a barra do Windows, remove o início automático, o atalho, a entrada em
-Configurações > Apps e a pasta do programa. Também pergunta se apaga `%APPDATA%\MacDock` (configurações)
-e `%LOCALAPPDATA%\MacDock` (cache de ícones e log).
+- **Settings > Apps > Installed apps > MacDock > Uninstall**, or
+- MacDock tray icon > **Desinstalar o MacDock** (Uninstall MacDock).
 
-## Se a barra do Windows não voltar
+Uninstalling closes MacDock, restores the Windows taskbar and removes the startup entry, the shortcut, the
+Settings > Apps entry and the program folder. It then asks whether to delete `%APPDATA%\MacDock` (settings
+and log) and `%LOCALAPPDATA%\MacDock` (icon cache).
 
-1. Abra o Menu Iniciar (tecla Windows), digite `MacDock` e abra; depois, na bandeja, desmarque
-   **Esconder a barra do Windows** ou clique em **Sair do MacDock**.
-2. Ou pressione **Win+R** e rode `"%LOCALAPPDATA%\Programs\MacDock\MacDock.exe" --desinstalar`.
-3. Se nada disso funcionar: **Ctrl+Shift+Esc** > **Executar nova tarefa** > `explorer.exe` > Enter. Se ela
-   continuar em "ocultar automaticamente", vá em Configurações > Personalização > Barra de tarefas >
-   Comportamentos e desmarque **Ocultar automaticamente a barra de tarefas**.
+> [!TIP]
+> **If the Windows taskbar doesn't come back:**
+> 1. Open the Start menu (Windows key), type `MacDock` and open it; then, in the tray, uncheck
+>    **Esconder a barra do Windows** or click **Sair do MacDock**.
+> 2. Or press **Win+R** and run `"%LOCALAPPDATA%\Programs\MacDock\MacDock.exe" --desinstalar`.
+> 3. If none of that works: **Ctrl+Shift+Esc** > **Run new task** > `explorer.exe` > Enter. If the taskbar is
+>    still set to auto-hide, go to Settings > Personalization > Taskbar > Taskbar behaviors and uncheck
+>    **Automatically hide the taskbar**.
 
-## Compilar do código
+## Settings
 
-Precisa do .NET 8 SDK.
+The most used options are in the tray icon menu. Everything else lives in `%APPDATA%\MacDock\settings.json`.
+
+<details>
+<summary><strong>Full settings.json reference</strong></summary>
+
+| Field | Default | What it does |
+|---|---|---|
+| `IconSize` | 42 | base icon size (24 to 128) |
+| `Magnification` | true | magnify icons under the mouse (also in the tray) |
+| `MaxScale` | 1.8 | maximum magnification scale (1 to 3) |
+| `MaxFps` | 0 | frame cap for animations (0 = the display's maximum; 30 to 1000) |
+| `HideNativeTaskbar` | true | hide the Windows taskbar (also in the tray) |
+| `ReserveScreenSpace` | false | reserve the Dock's strip (AppBar) so maximized windows stop above it |
+| `StartWithWindows` | true | register in Run at startup (also in the tray) |
+| `ShowLaunchpad` | true | show the Launchpad icon |
+| `SyncTaskbarPins` | true | sync with apps pinned from the Start menu |
+| `AutoHide` | false | slide down when a window covers the Dock, come back from the edge (also in the tray) |
+| `Pinned` | | list of pinned apps |
+
+Internal fields you don't need to edit: `Version` (file format version, migrated automatically) and
+`PinnedInitialized` (whether taskbar pins were already imported).
+
+</details>
+
+<details>
+<summary><strong>Diagnostics: log, flags and environment variables</strong></summary>
+
+Log: `%APPDATA%\MacDock\macdock.log`.
+
+| Flag or variable | What it does |
+|---|---|
+| `MACDOCK_DEBUG=1` | writes counters and timings to the log |
+| `MACDOCK_BACKDROP=swca` | forces the fallback glass (Acrylic via SetWindowCompositionAttribute, square corners) instead of Windows.UI.Composition |
+| `MacDock.exe --listar-apps` | lists the app catalog to `%APPDATA%\MacDock\apps.txt` |
+| `MacDock.exe --teste-seletor` | shows the window picker for the app with the most windows for 5 s |
+| `MacDock.exe --teste-launchpad` | opens the Launchpad for 6 s |
+| `MacDock.exe --teste-fluidez` | test Dock with a simulated cursor; logs fps, hitches and CPU |
+| `MacDock.exe --teste-fluidez-launchpad` | flips Launchpad pages and measures |
+
+The `--teste-*` flags and `--listar-apps` never install anything.
+
+</details>
+
+## Performance
+
+Measured with `--teste-fluidez` on a 360 Hz monitor.
+
+| Scenario | Result |
+|---|---|
+| Idle Dock | ~0.5% of one core, 68 MB private memory |
+| Magnification | ~183 fps, no hitches over 25 ms |
+| Launchpad page flip | ~300 fps |
+| Launchpad icons (111 apps) | ~37 ms cached, ~1153 ms uncached |
+| Dock returning after full screen | immediate (measured: 1 ms) |
+
+New app icons are extracted on a background thread, so launching an app doesn't stall the icon bounce.
+The Launchpad icon cache lives in `%LOCALAPPDATA%\MacDock\icones` and is loaded right after the Dock opens.
+To spend less CPU on animations, set `MaxFps` (e.g. 120).
+
+## Security and privacy
+
+- **No admin rights.** Everything is written to your own account: registry only under `HKCU` (startup
+  entry, uninstall entry) and files in `%APPDATA%\MacDock`, `%LOCALAPPDATA%\MacDock` and
+  `%LOCALAPPDATA%\Programs\MacDock`.
+- **No network.** The code doesn't use `HttpClient`, `WebRequest`, `WebClient` or sockets. MacDock sends
+  and downloads nothing.
+- **No service, driver or DLL injection.** Only public Win32 and DWM APIs.
+- **Taskbar state is protected.** The original Windows taskbar state is saved to
+  `%APPDATA%\MacDock\native-taskbar.json` and restored when you quit, when you turn the option off in the
+  tray, or on the next launch if the app crashed.
+
+The full audit (secrets, personal data, scripts and code) is in
+[docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md) (in Portuguese).
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph App["MacDock.App (WPF)"]
+        Dock["Dock, glass, icons"]
+        LP["Launchpad"]
+        Picker["Window picker"]
+        Tray["Tray and installer"]
+    end
+    subgraph Core["MacDock.Core (library)"]
+        Logic["Pure logic: magnification, layout, ordering"]
+        Win["Windows, icons, pins"]
+        Shell["Native taskbar, AppBar, app catalog"]
+        Settings["settings.json"]
+    end
+    subgraph OS["Windows"]
+        Win32["Win32: user32, gdi32, shell32"]
+        DWM["DWM: thumbnails, window bounds"]
+        Comp["Windows.UI.Composition"]
+    end
+    App --> Core
+    Core --> Win32
+    Core --> DWM
+    App --> Comp
+```
+
+Core holds the testable logic and the P/Invoke calls; App draws the interface. To hide the Windows taskbar,
+MacDock sets the native taskbar to auto-hide and hides it (SW_HIDE). The Dock floats: no screen strip is
+reserved, so maximized windows take the whole screen and the Dock stays on top.
+
+```
+MacDock.sln
+assets/brand/              logo and brand assets (SVG sources and PNGs)
+src/MacDock.Core/          library (net8.0-windows)
+  Native/                  P/Invoke: user32, gdi32, kernel32, dwmapi, shell32, COM interfaces
+  Windows/                 windows, AUMID, grouping, events, actions, full-screen detection
+  Icons/                   256 px extraction and normalization (margin crop, block detection)
+  Pinned/                  taskbar pins (.lnk in ...\User Pinned\TaskBar)
+  Shell/                   Recycle Bin, app launching, native taskbar, AppBar, Run at startup, app catalog
+  Dock/                    pure logic: magnification curve, layout, ordering
+  Settings/                settings.json
+  Setup/                   installer: paths and decisions (pure, tested)
+src/MacDock.App/           WPF app (entry point)
+  Dock/                    Dock, glass, uniform icons, Launchpad, window picker, menus
+  Tray/                    tray icon
+  Setup/                   double-click installer and --desinstalar
+  MenuBar/                 reserved
+tests/MacDock.Core.Tests/  xUnit tests for the pure logic
+installer/                 Install-MacDock.ps1 and Uninstall-MacDock.ps1
+scripts/                   native taskbar backup and restore (see docs/scripts.md)
+build/Package.ps1          builds dist/MacDock-Setup-<version>-win-x64.exe and the zip
+build/Make-Icons.ps1       renders the logo PNGs, the .ico and the README images
+docs/                      security audit, scripts, README images
+docs/ai/STATE.md           current state and open items
+```
+
+## Build from source
+
+Requires the .NET 8 SDK.
 
 ```powershell
 dotnet build MacDock.sln -c Release
@@ -79,105 +272,100 @@ dotnet test MacDock.sln -c Release
 dotnet run --project src/MacDock.App -c Release
 ```
 
-Gerar os arquivos de distribuição em `dist/`: `MacDock-Setup-<versão>-win-x64.exe` (exe único
-autocontido, que se instala sozinho) e `MacDock-<versão>-win-x64.zip` (exe + scripts + LEIAME):
+The App targets `net8.0-windows10.0.22621.0` to get Windows.UI.Composition. The only NuGet package is
+xUnit.
+
+To build the distribution files in `dist/`, `MacDock-Setup-<version>-win-x64.exe` (single self-contained
+exe that installs itself) and `MacDock-<version>-win-x64.zip` (exe + scripts + LEIAME):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build/Package.ps1
 ```
 
-Para lançar uma versão no GitHub, ajuste `Version` em `src/MacDock.App/MacDock.App.csproj`, crie e envie
-a tag `v<versão>`: o workflow `release.yml` roda os testes e anexa o Setup e o zip à Release. O App usa o TFM
-`net8.0-windows10.0.22621.0` para ter acesso à Windows.UI.Composition. O único pacote NuGet é o xUnit.
+### Cutting a release
 
-Para sair do app: ícone na bandeja > **Sair do MacDock** (a barra do Windows volta). Ao desligar ou
-reiniciar o PC, a barra continua oculta para o próximo login já abrir só com o Dock.
+1. Bump `Version` in `src/MacDock.App/MacDock.App.csproj`.
+2. Create and push the tag `v<version>`.
+3. The [`release.yml`](.github/workflows/release.yml) workflow runs the tests, packages the app and
+   attaches the Setup and the zip to the GitHub Release.
 
-## Estrutura
+Every push to `master` and every pull request runs [`ci.yml`](.github/workflows/ci.yml) (build and tests).
 
-```
-MacDock.sln
-src/MacDock.Core/          biblioteca (net8.0-windows)
-  Native/                  P/Invoke: user32, gdi32, kernel32, dwmapi, shell32, interfaces COM
-  Windows/                 janelas, AUMID, grupos, eventos, ações, detecção de tela cheia
-  Icons/                   extração 256 px e normalização (recorte de margem, detecção de bloco)
-  Pinned/                  fixados da barra (.lnk em ...\User Pinned\TaskBar)
-  Shell/                   Lixeira, abrir apps, barra nativa, AppBar, Executar ao iniciar, catálogo de apps
-  Dock/                    lógica pura: curva de ampliação, layout, ordenação
-  Settings/                settings.json
-  Setup/                   instalador: caminhos e decisões (puro, testado)
-src/MacDock.App/           app WPF (ponto de entrada)
-  Dock/                    Dock, vidro, ícones uniformes, Launchpad, seletor de janelas, menus
-  Tray/                    ícone na bandeja
-  Setup/                   instalador de dois cliques e --desinstalar
-  MenuBar/                 reservado
-tests/MacDock.Core.Tests/  xUnit da lógica pura
-installer/                 Install-MacDock.ps1 e Uninstall-MacDock.ps1
-build/Package.ps1          gera dist/MacDock-Setup-<versao>-win-x64.exe e o zip
-docs/ai/STATE.md           estado atual e pendências
-```
+## Roadmap
 
-## Como funciona
+- [x] Magnification, glass, menus and drag and drop
+- [x] Launchpad with search and icon cache
+- [x] Window picker with live thumbnails
+- [x] Sync with Start menu pins
+- [x] Double-click installer and uninstall from Settings > Apps
+- [ ] Multiple monitors (today only the primary one; full screen on a secondary monitor doesn't hide the Dock)
+- [ ] Settings window
+- [ ] Menu bar (folder `src/MacDock.App/MenuBar/` reserved)
+- [ ] Import Store pins that aren't `.lnk` files (Taskband registry)
+- [ ] Keep the real order of imported pins (`Taskband\Favorites`)
+- [ ] Notification badges, genie effect and drag to pin
 
-- **Ordem:** fixados (com o Launchpad em 2º) | separador | abertos não fixados | separador | Lixeira.
-- **Ícones uniformes:** todo ícone vira um squircle do mesmo tamanho. Ícones que já são um bloco
-  quadrado (ex.: Peba) são recortados no formato; os demais são desenhados sobre uma placa
-  arredondada, com sombra leve.
-- **Launchpad:** grade em tela cheia sobre o papel de parede desfocado, só com apps instalados
-  (Store, programas e jogos; sem desinstaladores, consoles, .msc, ferramentas da pasta do Windows
-  nem atalhos órfãos), recarregada a cada abertura, páginas de 7x5, busca
-  digitando, roda do mouse ou setas para trocar de página, Enter abre o primeiro resultado, Esc ou
-  clique no fundo fecha. Botão direito: Manter no Dock.
-- **Várias janelas:** clicar num app com 2 ou mais janelas abre um seletor com miniaturas ao vivo
-  (DwmRegisterThumbnail) acima do ícone; clique escolhe, Esc fecha. Com 1 janela: foca, ou minimiza
-  se já estava ativa. App fechado abre (o ícone pula).
-- **Menu (botão direito, visual escuro do macOS):** janelas do app (✓ na da frente), Opções ›
-  (Manter no Dock, Mostrar no Explorador), Nova Janela, Mostrar Todas as Janelas, Ocultar, Encerrar.
-- **Fixar pelo menu Iniciar:** o MacDock observa `User Pinned\TaskBar`; fixar na barra pelo Iniciar
-  adiciona ao Dock e desafixar remove.
-- **Barra do Windows desativada:** o MacDock põe a barra nativa em ocultar automaticamente e a
-  esconde (SW_HIDE). O estado original fica em `%APPDATA%\MacDock\native-taskbar.json` e é
-  restaurado ao sair, ao desligar a opção na bandeja ou na próxima abertura, se o app tiver caído.
-- **Dock flutuante:** não há faixa reservada; janelas maximizadas ocupam a tela inteira e o Dock
-  fica por cima, sempre visível. Ele só some em **tela cheia** (vídeo, F11, jogo), que se distingue
-  de janela maximizada por não ter barra de título. Opcional: **Ocultar o Dock automaticamente** na
-  bandeja faz ele descer quando uma janela o cobre (volta pela borda de baixo).
-- **Tela cheia:** vídeo ou jogo em tela cheia no monitor principal esconde o Dock; ele volta ao sair.
-- **Arrastar:** reordena os fixados; arrastar para fora do Dock remove.
-- **Vidro:** Windows.UI.Composition com recorte arredondado. O blur exige **Efeitos de
-  transparência** ligado; desligado, o Dock usa vidro translúcido sem blur.
-- **Desempenho (medido num monitor de 360 Hz):** ocioso usa cerca de 0,5% de um núcleo e 68 MB de
-  memória privada. A ampliação roda a ~183 fps sem travadas acima de 25 ms; o Launchpad troca de
-  página a ~300 fps (janela opaca na GPU, papel de parede desfocado uma vez só). Ícones de apps novos são extraídos em outra thread, então abrir um app não trava o pulo.
-  Ícones do Launchpad ficam em cache em `%LOCALAPPDATA%\MacDock\icones` e são carregados logo depois
-  de o Dock abrir (111 ícones em ~37 ms). Ao sair da tela cheia o Dock volta na hora.
-  Para gastar menos CPU durante animações, use `MaxFps` (ex.: 120).
+## FAQ
 
-## Configurações
+<details>
+<summary><strong>Does it work with multiple monitors?</strong></summary>
 
-`%APPDATA%\MacDock\settings.json`:
+Not yet. The Dock only shows on the primary monitor, and full screen on a secondary monitor doesn't hide it.
+It's on the roadmap.
 
-| Campo | Padrão | O que faz |
-|---|---|---|
-| `IconSize` | 42 | tamanho base do ícone (24 a 128) |
-| `Magnification` | true | ampliação ao passar o mouse (também na bandeja) |
-| `MaxScale` | 1.8 | escala máxima da ampliação (1 a 3) |
-| `MaxFps` | 0 | limite de quadros das animações (0 = o máximo da tela; 30 a 1000) |
-| `HideNativeTaskbar` | true | esconde a barra do Windows (também na bandeja) |
-| `ReserveScreenSpace` | false | reserva a faixa do Dock (AppBar), janelas maximizadas param acima dele |
-| `StartWithWindows` | true | registra no Executar ao iniciar (também na bandeja) |
-| `ShowLaunchpad` | true | mostra o ícone do Launchpad |
-| `SyncTaskbarPins` | true | sincroniza com os fixados pelo menu Iniciar |
-| `AutoHide` | false | desce quando uma janela cobre o Dock e volta pela borda (também na bandeja) |
-| `Pinned` | | lista de fixados |
+</details>
 
-Log: `%APPDATA%\MacDock\macdock.log`. Diagnóstico: `MACDOCK_DEBUG=1` (contadores e tempos),
-`MACDOCK_BACKDROP=swca`, `MacDock.exe --listar-apps` (lista o catálogo no log) e
-`MacDock.exe --teste-seletor` (mostra o seletor do app com mais janelas por 5 s) e
-`MacDock.exe --teste-launchpad` (abre o Launchpad por 6 s), `--teste-fluidez` (Dock de teste com
-cursor simulado; grava fps, travadas e CPU no log) e `--teste-fluidez-launchpad` (troca páginas e mede). `--listar-apps` grava a lista em
-`%APPDATA%\MacDock\apps.txt`.
+<details>
+<summary><strong>Does it work on Windows 10?</strong></summary>
 
-## Licença
+It isn't supported. MacDock was built and tested only on Windows 11 x64.
 
-MIT, veja [LICENSE](LICENSE).
+</details>
+
+<details>
+<summary><strong>Is it safe?</strong></summary>
+
+The code is open and was audited ([docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md)). MacDock doesn't ask
+for admin rights, writes to the registry only under `HKCU`, doesn't touch the network and injects nothing
+into Explorer.
+
+</details>
+
+<details>
+<summary><strong>Why does SmartScreen warn me?</strong></summary>
+
+Because the exe isn't digitally signed. Click **More info** > **Run anyway**. If you'd rather not, build it
+yourself from source.
+
+</details>
+
+<details>
+<summary><strong>How do I get the Windows taskbar back?</strong></summary>
+
+In the tray, uncheck **Esconder a barra do Windows** (Hide the Windows taskbar) or click
+**Sair do MacDock** (Quit MacDock). Uninstalling also restores it. If something goes wrong, follow the steps
+under [Uninstall](#uninstall).
+
+</details>
+
+<details>
+<summary><strong>Does it drain the battery?</strong></summary>
+
+At rest the Dock uses about 0.5% of one core. Usage goes up during animations (magnification, Launchpad),
+which run at the display's refresh rate. On a laptop, setting `MaxFps` to 60 or 120 in `settings.json`
+lowers the CPU those animations use.
+
+</details>
+
+## Contributing
+
+Issues and pull requests are welcome. Before opening a PR, run `dotnet test MacDock.sln -c Release`.
+The pure logic lives in `MacDock.Core` with tests in `tests/MacDock.Core.Tests`; changes there should come
+with a test. Project state and open items are in [docs/ai/STATE.md](docs/ai/STATE.md) (in Portuguese).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+MacDock is an independent project and is not affiliated with, sponsored or endorsed by Apple Inc. macOS and
+Mac are trademarks of Apple Inc., registered in the U.S. and other countries.
