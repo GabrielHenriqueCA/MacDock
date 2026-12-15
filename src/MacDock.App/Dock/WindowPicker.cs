@@ -109,19 +109,36 @@ internal sealed class WindowPicker : Window
         Closed += (_, _) => UnregisterThumbnails();
     }
 
-    /// <summary>Mostra centralizado acima do ponto (DIPs da tela), sem sair do monitor.</summary>
-    public void ShowAbove(Point anchorTopCenter, Rect screen)
+    /// <summary>
+    /// Mostra centralizado acima do ponto, sem sair da tela. Tudo em pixels físicos da tela do Dock
+    /// (<paramref name="scale"/> = DPI dela / 96): Left/Top do WPF em DIPs não servem com telas de DPI
+    /// diferente, então a posição vai por SetWindowPos.
+    /// </summary>
+    public void ShowAbove(POINT anchorTopCenterPx, RECT screenPx, double scale)
     {
+        if (scale <= 0 || double.IsNaN(scale)) scale = 1.0;
+        int w = 0, h = 0;
         if (Content is FrameworkElement fe)
         {
             fe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            Size s = fe.DesiredSize;
-            Left = Math.Clamp(anchorTopCenter.X - s.Width / 2, screen.Left + 8, Math.Max(screen.Left + 8, screen.Right - s.Width - 8));
-            Top = Math.Max(screen.Top + 8, anchorTopCenter.Y - s.Height - 10);
+            w = (int)Math.Ceiling(fe.DesiredSize.Width * scale);
+            h = (int)Math.Ceiling(fe.DesiredSize.Height * scale);
         }
         WindowStartupLocation = WindowStartupLocation.Manual;
+        IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
+        Place(hwnd, anchorTopCenterPx, screenPx, scale, w, h); // já na tela certa (DPI certo) antes de aparecer
         Show();
+        // Tamanho real depois do primeiro layout (e de uma eventual troca de DPI): reajusta.
+        if (User32.GetWindowRect(hwnd, out RECT r)) Place(hwnd, anchorTopCenterPx, screenPx, scale, r.Width, r.Height);
         Activate();
+    }
+
+    private static void Place(IntPtr hwnd, POINT anchor, RECT screen, double scale, int w, int h)
+    {
+        int margin = (int)Math.Round(8 * scale);
+        int left = Math.Clamp(anchor.X - w / 2, screen.Left + margin, Math.Max(screen.Left + margin, screen.Right - w - margin));
+        int top = Math.Max(screen.Top + margin, anchor.Y - h - (int)Math.Round(10 * scale));
+        User32.SetWindowPos(hwnd, IntPtr.Zero, left, top, 0, 0, User32.SWP_NOSIZE | User32.SWP_NOZORDER | User32.SWP_NOACTIVATE);
     }
 
     public void CloseSafe()

@@ -15,7 +15,7 @@ namespace MacDock.App.Dock;
 
 /// <summary>
 /// Janela de conteúdo do Dock: transparente (layered), topmost, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-/// ocupa a largura do monitor principal na base. O fundo com blur é a <see cref="BackdropWindow"/>.
+/// fica na base da tela atual do Dock (ver DockWindow.Screens.cs). O fundo com blur é a <see cref="BackdropWindow"/>.
 /// </summary>
 public partial class DockWindow : Window
 {
@@ -112,10 +112,12 @@ public partial class DockWindow : Window
     private const double LabelRoom = 44;
     private double WindowHeightDip => Math.Ceiling(IconSizeDip * Math.Max(_settings.MaxScale, 1.0) + PadBottom + BottomMargin + LabelRoom + 12);
 
+    /// <summary>Maior escala entre as telas: o Dock pode ir para qualquer uma, os ícones servem em todas.</summary>
     private static double SystemDpiScale()
     {
-        IntPtr mon = User32.MonitorFromPoint(new POINT { X = 0, Y = 0 }, User32.MONITOR_DEFAULTTOPRIMARY);
-        return Shcore.GetDpiForMonitor(mon, 0, out uint dpi, out _) == 0 && dpi > 0 ? dpi / 96.0 : 1.0;
+        double max = 1.0;
+        foreach (var s in MonitorLayout.Enumerate()) max = Math.Max(max, s.Scale);
+        return max;
     }
 
     public void Start()
@@ -145,10 +147,11 @@ public partial class DockWindow : Window
             }
         }
 
-        PositionOnPrimaryMonitor();
+        InitScreens();
+        PositionOnDockScreen();
         _backdrop.Show();
         Show();
-        PositionOnPrimaryMonitor();
+        PositionOnDockScreen();
 
         UpdateTrash(force: true);
         Refresh();
@@ -161,7 +164,9 @@ public partial class DockWindow : Window
         {
             _fullscreenTimer.Start();
             StartAutoHide();
+            UpdateScreenPolling(); // só liga timer com 2 ou mais telas
             StartPinWatcher();
+            StartTaskbandWatcher(); // fixados da Store e ordem real (registro), respeita SyncTaskbarPins
             // Launchpad pronto antes do primeiro clique: lista e ícones carregam em segundo plano.
             if (_settings.ShowLaunchpad)
             {
@@ -203,9 +208,11 @@ public partial class DockWindow : Window
         _pollTimer.Stop();
         _fullscreenTimer.Stop();
         StopAutoHide();
+        StopScreenPolling();
         _refreshDebounce.Stop();
         _watcher.Dispose();
         _pinWatcher?.Dispose();
+        StopTaskbandWatcher();
         StopAnimating();
         _appBar?.Remove();
         if (!BenchMode && restoreTaskbar) RestoreNativeTaskbar();
@@ -236,28 +243,34 @@ public partial class DockWindow : Window
             SaveSettings();
             if (value) _nativeTaskbar.Hide();
             else _nativeTaskbar.Restore();
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, PositionOnPrimaryMonitor);
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, PositionOnDockScreen);
         }
     }
 
     private void SystemEventsHook()
     {
-        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(PositionOnPrimaryMonitor);
-        DpiChanged += (_, _) => Dispatcher.BeginInvoke(PositionOnPrimaryMonitor);
+        // Monitor ligado/desligado, arranjo ou escala (WM_DISPLAYCHANGE): relê as telas; se a do Dock
+        // sumiu, volta para o principal.
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(OnDisplaySettingsChanged);
+        // Troca de DPI (ex.: Dock foi para uma tela de 150%): o WPF reescala e o Dock é reposicionado
+        // em pixels físicos da tela nova, sem esticar.
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(PositionOnDockScreen);
         // Liga/desliga o blur quando o usuário muda "Efeitos de transparência".
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, _) => Dispatcher.BeginInvoke(_backdrop.RefreshMaterial);
     }
 
     /// <summary>
-    /// Ocupa a largura do monitor principal, encostado embaixo (pixels físicos). Com a barra nativa
-    /// escondida usa a borda do monitor; com "reservar espaço", registra a faixa como app bar.
+    /// Encosta o Dock embaixo da tela atual dele (<see cref="CurrentMonitor"/>), em pixels físicos e
+    /// com o DPI dessa tela. Com a barra nativa escondida usa a borda do monitor; com "reservar espaço",
+    /// registra a faixa como app bar nessa tela (e libera a anterior).
     /// </summary>
-    private void PositionOnPrimaryMonitor()
+    private void PositionOnDockScreen()
     {
         if (_hwnd == IntPtr.Zero || _shuttingDown) return;
-        IntPtr mon = User32.MonitorFromPoint(new POINT { X = 0, Y = 0 }, User32.MONITOR_DEFAULTTOPRIMARY);
         var mi = new MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<MONITORINFO>() };
-        if (!User32.GetMonitorInfoW(mon, ref mi)) return;
+        IntPtr mon = DockMonitorHandle(ref mi);
+        if (mi.rcMonitor.Width <= 0) return;
+        _dockMonitor = mon;
         double scale = 1.0;
         if (Shcore.GetDpiForMonitor(mon, 0, out uint dpiX, out _) == 0 && dpiX > 0) scale = dpiX / 96.0;
 
@@ -270,7 +283,9 @@ public partial class DockWindow : Window
         else if (_settings.ReserveScreenSpace)
         {
             _appBar ??= new AppBar(_hwnd);
-            if (_appBar.IsRegistered && !_settings.HideNativeTaskbar) _appBar.Remove(); // recalcula a partir da barra nativa
+            // Tela nova: libera a faixa da anterior antes de reservar nesta.
+            if (_appBar.IsRegistered && (_appBarMonitor != mon || !_settings.HideNativeTaskbar)) _appBar.Remove(); // recalcula a partir da barra nativa
+            _appBarMonitor = mon;
             if (!_settings.HideNativeTaskbar)
             {
                 User32.GetMonitorInfoW(mon, ref mi);
@@ -306,7 +321,7 @@ public partial class DockWindow : Window
         {
             int code = wParam.ToInt32();
             if (code == AppBar.ABN_FULLSCREENAPP) CheckFullscreen();
-            else if (code == AppBar.ABN_POSCHANGED) Dispatcher.BeginInvoke(DispatcherPriority.Background, PositionOnPrimaryMonitor);
+            else if (code == AppBar.ABN_POSCHANGED) Dispatcher.BeginInvoke(DispatcherPriority.Background, PositionOnDockScreen);
             handled = true;
         }
         return IntPtr.Zero;
@@ -319,7 +334,7 @@ public partial class DockWindow : Window
     private void CheckFullscreen()
     {
         if (_shuttingDown) return;
-        SetFullscreenHidden(FullscreenDetector.IsForegroundFullscreen(_ownPid));
+        SetFullscreenHidden(FullscreenDetector.IsForegroundFullscreen(_ownPid, _dockMonitor));
     }
 
     private void SetFullscreenHidden(bool hide)
@@ -460,7 +475,7 @@ public partial class DockWindow : Window
     {
         _launchpad ??= new LaunchpadWindow(_icons, IsPinned, SetPinned, !_theme.IsLight);
         if (_launchpad.IsOpen) _launchpad.HideAnimated();
-        else _launchpad.Open();
+        else _launchpad.Open(CurrentMonitor);
     }
 
     // ---------------- Atualização ----------------
@@ -565,7 +580,7 @@ public partial class DockWindow : Window
         double w = DesiredWindowWidthDip();
         if (Math.Abs(w - _windowWidthDip) < 1) return;
         _windowWidthDip = w;
-        PositionOnPrimaryMonitor();
+        PositionOnDockScreen();
     }
 
     private bool _iconsReady; // depois da 1ª montagem, ícones novos vêm em segundo plano

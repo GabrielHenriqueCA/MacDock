@@ -171,10 +171,11 @@ public partial class DockWindow
     private void ShowPicker(DockItem item, IReadOnlyList<WindowInfo> windows)
     {
         if (item.Image == null) return;
-        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        // PointToScreen devolve pixels físicos; o seletor é posicionado na tela do Dock, com o DPI dela.
         Point topCenterPx = PointToScreen(new Point(item.LayoutLeft + item.LayoutWidth / 2, item.IconTop));
-        var anchor = new Point(topCenterPx.X / scale, topCenterPx.Y / scale);
-        var screen = new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+        var anchor = new POINT { X = (int)Math.Round(topCenterPx.X), Y = (int)Math.Round(topCenterPx.Y) };
+        RECT screen = CurrentMonitor?.Bounds ?? _monitorPx;
+        double scale = CurrentMonitor?.Scale ?? VisualTreeHelper.GetDpi(this).DpiScaleX;
 
         _picker = new WindowPicker(item.DisplayName, windows, item.Image.Source, User32.GetForegroundWindow(), !_theme.IsLight);
         _pickerItem = item;
@@ -188,7 +189,7 @@ public partial class DockWindow
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => _pickerItem = null);
             }
         };
-        picker.ShowAbove(anchor, screen);
+        picker.ShowAbove(anchor, screen, scale);
     }
 
     private void ClosePicker()

@@ -57,7 +57,10 @@
 | 🧊 | **Glass** | Background drawn with Windows.UI.Composition and rounded clipping. The blur follows the Windows **Transparency effects** setting; with it off, the Dock uses translucent glass without blur. |
 | 📋 | **macOS-style menus** | Right-click: the app's windows (✓ on the front one), Opções › (Options: Keep in Dock, Show in Explorer), Nova Janela (New Window), Mostrar Todas as Janelas (Show All Windows), Ocultar (Hide), Encerrar (Quit). |
 | 📌 | **Pin sync** | Pinning an app to the taskbar from the Start menu adds it to the Dock; unpinning removes it. Drag to reorder pinned apps; drag one out of the Dock to remove it. |
-| 🎬 | **Full screen** | A video, F11 page or game in full screen on the primary monitor hides the Dock, and it comes back as soon as you leave. Maximized windows (with a title bar) don't count. |
+| 🛍️ | **Store pins** | On first run the Dock imports your taskbar pins in the taskbar's real order (registry `Taskband\Favorites`), including Store apps that have no `.lnk` file. Pinning or unpinning a Store app on the taskbar later is synced too, without duplicates. |
+| 🍎 | **Menu bar** | Optional macOS-style bar at the top of the primary monitor: logo menu (Sobre o MacDock, Configurações…, Bloquear, Suspender…, Reiniciar…, Desligar…), the front app's name with Nova Janela (New Window), Ocultar (Hide) and Encerrar (Quit), plus network, volume, battery and clock. It reserves its strip, so maximized windows stop below it, and it hides in full screen. Honest limit: it can't show the File/Edit menus of other apps (Windows has no reliable public API for that). Off by default; tray toggle: Mostrar a barra de menu (Show the menu bar). |
+| 🎬 | **Full screen** | A video, F11 page or game in full screen on the Dock's monitor hides the Dock, and it comes back as soon as you leave. Maximized windows (with a title bar) don't count. |
+| 🖥️ | **Multiple monitors** | One Dock, like on macOS: it starts on the primary monitor and moves to another one when you push the mouse against that monitor's bottom edge for about 300 ms (only where no other monitor sits below). Unplugging its monitor sends it back to the primary. Tray toggle: Dock segue o mouse entre telas (Dock follows the mouse across screens). |
 | ⬇️ | **Auto-hide** | Optional, from the tray: the Dock slides down when a window covers it and comes back from the bottom edge of the screen. |
 
 Uniform icons: every icon becomes a squircle of the same size. Icons that are already a square block are
@@ -148,6 +151,8 @@ The most used options are in the tray icon menu. Everything else lives in `%APPD
 | `ShowLaunchpad` | true | show the Launchpad icon |
 | `SyncTaskbarPins` | true | sync with apps pinned from the Start menu |
 | `AutoHide` | false | slide down when a window covers the Dock, come back from the edge (also in the tray) |
+| `FollowMouseAcrossScreens` | true | with 2 or more monitors, move the Dock to the monitor whose bottom edge the mouse pushes (also in the tray) |
+| `ShowMenuBar` | false | show the macOS-style menu bar at the top of the primary monitor (also in the tray) |
 | `Pinned` | | list of pinned apps |
 
 Internal fields you don't need to edit: `Version` (file format version, migrated automatically) and
@@ -165,6 +170,9 @@ Log: `%APPDATA%\MacDock\macdock.log`.
 | `MACDOCK_DEBUG=1` | writes counters and timings to the log |
 | `MACDOCK_BACKDROP=swca` | forces the fallback glass (Acrylic via SetWindowCompositionAttribute, square corners) instead of Windows.UI.Composition |
 | `MacDock.exe --listar-apps` | lists the app catalog to `%APPDATA%\MacDock\apps.txt` |
+| `MacDock.exe --teste-monitores` | logs the monitors (physical pixels, DPI) and the one the Dock would use, then exits |
+| `MacDock.exe --teste-fixados` | logs the taskbar pins read from the registry (count, order and type: `.lnk`, Store AUMID or file), then exits |
+| `MacDock.exe --teste-menubar` | shows the menu bar for 8 s without reserving the top strip (`MACDOCK_MB_SECONDS` changes the time; `MACDOCK_MB_DEMO=logo\|app\|confirmar` opens a menu or a confirmation preview that cancels itself) |
 | `MacDock.exe --teste-seletor` | shows the window picker for the app with the most windows for 5 s |
 | `MacDock.exe --teste-launchpad` | opens the Launchpad for 6 s |
 | `MacDock.exe --teste-instalador` | shows the install dialog with the logo and exits without installing anything |
@@ -215,10 +223,11 @@ flowchart LR
         LP["Launchpad"]
         Picker["Window picker"]
         Tray["Tray and installer"]
+        MenuBar["Menu bar"]
     end
     subgraph Core["MacDock.Core (library)"]
         Logic["Pure logic: magnification, layout, ordering"]
-        Win["Windows, icons, pins"]
+        Win["Windows, monitors, icons, pins (Taskband)"]
         Shell["Native taskbar, AppBar, app catalog"]
         Settings["settings.json"]
     end
@@ -235,25 +244,27 @@ flowchart LR
 
 Core holds the testable logic and the P/Invoke calls; App draws the interface. To hide the Windows taskbar,
 MacDock sets the native taskbar to auto-hide and hides it (SW_HIDE). The Dock floats: no screen strip is
-reserved, so maximized windows take the whole screen and the Dock stays on top.
+reserved, so maximized windows take the whole screen and the Dock stays on top. The optional menu bar is the
+exception: it reserves a thin strip at the top (AppBar) and releases it when you turn it off or quit.
 
 ```
 MacDock.sln
 assets/brand/              logo and brand assets (SVG sources and PNGs)
 src/MacDock.Core/          library (net8.0-windows)
   Native/                  P/Invoke: user32, gdi32, kernel32, dwmapi, shell32, COM interfaces
-  Windows/                 windows, AUMID, grouping, events, actions, full-screen detection
+  Windows/                 windows, AUMID, grouping, events, actions, full-screen detection, monitors
   Icons/                   256 px extraction and normalization (margin crop, block detection)
-  Pinned/                  taskbar pins (.lnk in ...\User Pinned\TaskBar)
+  Pinned/                  taskbar pins (.lnk folder and Taskband registry: real order, Store apps)
   Shell/                   Recycle Bin, app launching, native taskbar, AppBar, Run at startup, app catalog
   Dock/                    pure logic: magnification curve, layout, ordering
   Settings/                settings.json
+  MenuBar/                 menu bar pure logic: clock, layout, active app, network/volume/battery rules
   Setup/                   installer: paths and decisions (pure, tested)
 src/MacDock.App/           WPF app (entry point)
   Dock/                    Dock, glass, uniform icons, Launchpad, window picker, menus
   Tray/                    tray icon
   Setup/                   double-click installer and --desinstalar
-  MenuBar/                 reserved
+  MenuBar/                 macOS-style menu bar (glass, AppBar at the top, status items, dialogs)
 tests/MacDock.Core.Tests/  xUnit tests for the pure logic
 installer/                 Install-MacDock.ps1 and Uninstall-MacDock.ps1
 scripts/                   native taskbar backup and restore (see docs/scripts.md)
@@ -299,11 +310,11 @@ Every push to `master` and every pull request runs [`ci.yml`](.github/workflows/
 - [x] Window picker with live thumbnails
 - [x] Sync with Start menu pins
 - [x] Double-click installer and uninstall from Settings > Apps
-- [ ] Multiple monitors (today only the primary one; full screen on a secondary monitor doesn't hide the Dock)
+- [x] Multiple monitors (the Dock follows the mouse to another monitor's bottom edge)
 - [ ] Settings window
-- [ ] Menu bar (folder `src/MacDock.App/MenuBar/` reserved)
-- [ ] Import Store pins that aren't `.lnk` files (Taskband registry)
-- [ ] Keep the real order of imported pins (`Taskband\Favorites`)
+- [x] Menu bar (optional, off by default)
+- [x] Import Store pins that aren't `.lnk` files (Taskband registry)
+- [x] Keep the real order of imported pins (`Taskband\Favorites`)
 - [ ] Notification badges, genie effect and drag to pin
 
 ## FAQ
@@ -311,8 +322,10 @@ Every push to `master` and every pull request runs [`ci.yml`](.github/workflows/
 <details>
 <summary><strong>Does it work with multiple monitors?</strong></summary>
 
-Not yet. The Dock only shows on the primary monitor, and full screen on a secondary monitor doesn't hide it.
-It's on the roadmap.
+Yes. There is one Dock. It opens on the primary monitor; push the mouse against the bottom edge of another
+monitor for about 300 ms and it moves there. Full screen only hides it when it happens on the Dock's monitor.
+To keep it on the primary monitor, turn off Dock segue o mouse entre telas (Dock follows the mouse across
+screens) in the tray menu.
 
 </details>
 

@@ -61,7 +61,60 @@ public static class PinnedTaskbarReader
 
     private const string ExplorerAumid = "Microsoft.Windows.Explorer";
 
-    public static List<PinnedApp> Read(string? folder = null)
+    /// <summary>
+    /// Fixados na ORDEM real da barra (Taskband\Favorites), incluindo apps da Store. Atalhos da pasta
+    /// que o blob não cita vão para o fim. Sem blob legível, cai na pasta de .lnk e avisa em
+    /// <paramref name="warn"/>.
+    /// </summary>
+    public static List<PinnedApp> Read(string? folder = null, Action<string>? warn = null)
+    {
+        folder ??= DefaultFolder;
+        var ordered = ReadTaskband(out string? problem);
+        if (ordered is null)
+        {
+            warn?.Invoke("Taskband\\Favorites ilegível (" + problem + "); usando a pasta de atalhos, sem a ordem da barra.");
+            return ReadFolder(folder);
+        }
+        foreach (var app in ReadFolder(folder))
+            if (!ordered.Any(o => TaskbandFavorites.SameApp(o, app))) ordered.Add(app);
+        return ordered;
+    }
+
+    /// <summary>Lê o valor binário Favorites (só leitura). Null se não existir.</summary>
+    public static byte[]? ReadFavoritesBlob()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(TaskbandFavorites.RegistryKeyPath, writable: false);
+            return key?.GetValue(TaskbandFavorites.ValueName) as byte[];
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Fixados na ordem do Taskband, resolvidos pelo shell; null se o blob faltar ou não passar no parse.</summary>
+    public static List<PinnedApp>? ReadTaskband(out string? problem)
+    {
+        byte[]? blob = ReadFavoritesBlob();
+        problem = blob is null ? "valor ausente" : blob.Length == 0 ? "valor vazio" : null;
+        if (problem != null) return null;
+        var list = TaskbandFavorites.Build(blob, ResolvePidl, ReadOne);
+        if (list is null) problem = "formato inesperado";
+        return list;
+    }
+
+    /// <summary>Traduz um PIDL absoluto pelo shell (SIGDN_DESKTOPABSOLUTEPARSING e nome de exibição).</summary>
+    public static ResolvedPidl? ResolvePidl(byte[] pidl)
+    {
+        string? parsing = Shell32Pidl.GetName(pidl, Shell32Pidl.SIGDN_DESKTOPABSOLUTEPARSING);
+        if (string.IsNullOrWhiteSpace(parsing)) return null;
+        return new ResolvedPidl(parsing, Shell32Pidl.GetName(pidl, Shell32Pidl.SIGDN_NORMALDISPLAY));
+    }
+
+    /// <summary>Método antigo: só os .lnk da pasta User Pinned\TaskBar, em ordem alfabética.</summary>
+    public static List<PinnedApp> ReadFolder(string? folder = null)
     {
         folder ??= DefaultFolder;
         var result = new List<PinnedApp>();

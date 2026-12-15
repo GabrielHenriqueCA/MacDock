@@ -20,7 +20,7 @@ public partial class DockWindow
     private bool _revealed;         // trazido pela borda; fica até o mouse sair do Dock
     private DateTime _overlapSince = DateTime.MinValue;
 
-    // Posição de repouso da janela (pixels físicos), definida em PositionOnPrimaryMonitor.
+    // Posição de repouso da janela (pixels físicos), definida em PositionOnDockScreen (tela atual do Dock).
     private int _baseLeftPx, _baseTopPx, _slideDistancePx;
     private RECT _monitorPx;
     private RECT _panelRestPx;      // painel na posição visível, para testar sobreposição
@@ -33,7 +33,7 @@ public partial class DockWindow
         {
             _settings.AutoHide = value;
             SaveSettings();
-            PositionOnPrimaryMonitor();
+            PositionOnDockScreen();
             AutoHideTick();
         }
     }
@@ -61,6 +61,7 @@ public partial class DockWindow
     private void AutoHideTick()
     {
         if (_shuttingDown || _hwnd == IntPtr.Zero) return;
+        if (_screenMove != 0) return; // descendo/subindo para outra tela (DockWindow.Screens.cs)
         if (!AutoHideActive || _fullscreenHidden)
         {
             _revealed = false;
@@ -111,6 +112,7 @@ public partial class DockWindow
         {
             System.Windows.Media.CompositionTarget.Rendering -= SlideStep;
             _sliding = false;
+            if (!_shuttingDown) OnSlideFinished();
         }
     }
 

@@ -2,6 +2,7 @@ using System.Runtime;
 using System.Windows;
 using System.Windows.Threading;
 using MacDock.App.Dock;
+using MacDock.App.MenuBar;
 using MacDock.App.Setup;
 using MacDock.App.Tray;
 using MacDock.Core.Pinned;
@@ -15,6 +16,7 @@ public partial class App : Application
 {
     private Mutex? _singleInstance;
     private DockWindow? _dock;
+    private MenuBarWindow? _menuBar;
     private TrayIcon? _tray;
     private DockSettings? _settings;
     private SettingsStore? _store;
@@ -38,6 +40,68 @@ public partial class App : Application
             // Diagnóstico: mostra a janela "Instalar o MacDock?" e sai sem instalar (InstallPlan trata
             // --teste-* como diagnóstico, então HandleStartup acima nunca instala com esta flag).
             Installer.PreviewAskInstall();
+            Shutdown();
+            return;
+        }
+
+        if (e.Args.Contains("--teste-monitores"))
+        {
+            // Diagnóstico: grava no log as telas (pixels físicos, área de trabalho, DPI) e sai.
+            var screens = MacDock.Core.Windows.MonitorLayout.Enumerate();
+            Log.Write($"[teste-monitores] {screens.Count} tela(s)");
+            foreach (var sc in screens) Log.Write("[teste-monitores]   " + sc);
+            var start = screens.FirstOrDefault(sc => sc.IsPrimary);
+            Log.Write("[teste-monitores] o Dock começaria em " + (string.IsNullOrEmpty(start.DeviceName) ? "(nenhuma)" : start.DeviceName));
+            Shutdown();
+            return;
+        }
+
+        if (e.Args.Contains("--teste-menubar"))
+        {
+            // Diagnóstico: mostra a barra de menu por 8 s (MACDOCK_MB_SECONDS) sem reservar a faixa do topo.
+            // MACDOCK_MB_DEMO=logo|app|confirmar abre um menu ou a prévia da confirmação (nada é executado).
+            var mb = new MenuBarWindow(reserveAppBar: false);
+            mb.Start();
+            string? demo = Environment.GetEnvironmentVariable("MACDOCK_MB_DEMO");
+            if (!string.IsNullOrWhiteSpace(demo))
+            {
+                var td = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+                td.Tick += (_, _) =>
+                {
+                    td.Stop();
+                    mb.RunDemo(demo);
+                };
+                td.Start();
+            }
+            int secs = int.TryParse(Environment.GetEnvironmentVariable("MACDOCK_MB_SECONDS"), out int s) && s > 0 ? s : 8;
+            Log.Write($"[teste-menubar] app ativo: {(string.IsNullOrEmpty(mb.ActiveAppName) ? "(nenhum)" : "ok")}; {secs} s; demo={demo ?? "-"}");
+            var tm = new DispatcherTimer { Interval = TimeSpan.FromSeconds(secs) };
+            tm.Tick += (_, _) =>
+            {
+                tm.Stop();
+                mb.Shutdown();
+                Shutdown();
+            };
+            tm.Start();
+            return;
+        }
+
+        if (e.Args.Contains("--teste-fixados"))
+        {
+            // Diagnóstico: grava no log os fixados lidos do Taskband (tipo e posição, sem caminhos) e sai.
+            var bar = PinnedTaskbarReader.ReadTaskband(out string? problem);
+            if (bar is null) Log.Write("[teste-fixados] Taskband ilegível (" + problem + "); o Dock usaria a pasta de atalhos.");
+            else
+            {
+                Log.Write($"[teste-fixados] {bar.Count} fixados na ordem da barra:");
+                for (int i = 0; i < bar.Count; i++)
+                {
+                    var p = bar[i];
+                    string kind = p.LaunchPath.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase) ? "AUMID"
+                        : p.LaunchPath.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? ".lnk" : "arquivo";
+                    Log.Write($"[teste-fixados] {i + 1}. {kind} {p.Name}");
+                }
+            }
             Shutdown();
             return;
         }
@@ -101,8 +165,11 @@ public partial class App : Application
             }
             var icons = new IconCache(!DockTheme.SystemIsLight(), 128);
             var picker = new WindowPicker(g.DisplayName, g.Windows, icons.ForGroup(g), IntPtr.Zero, !DockTheme.SystemIsLight());
-            picker.ShowAbove(new Point(SystemParameters.PrimaryScreenWidth / 2, SystemParameters.PrimaryScreenHeight - 90),
-                new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight));
+            // Pixels físicos da tela principal (o seletor agora posiciona por SetWindowPos com o DPI da tela).
+            var primary = MacDock.Core.Windows.MonitorLayout.Enumerate().FirstOrDefault(sc => sc.IsPrimary);
+            var screenPx = primary.Bounds;
+            picker.ShowAbove(new MacDock.Core.Native.POINT { X = (screenPx.Left + screenPx.Right) / 2, Y = screenPx.Bottom - (int)Math.Round(90 * primary.Scale) },
+                screenPx, primary.Scale);
             Log.Write($"[teste-seletor] {g.DisplayName}: {g.Windows.Count} janelas");
             var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
             t.Tick += (_, _) => Shutdown();
@@ -130,6 +197,7 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
             Log.Write("Erro fatal: " + args.ExceptionObject);
+            _menuBar?.ReleaseAppBar(); // nunca deixar a faixa do topo reservada
             _dock?.RestoreNativeTaskbar(); // nunca deixar a barra do Windows escondida
         };
         // Windows desligando/reiniciando: mantém a barra nativa oculta para o próximo login já abrir só
@@ -137,6 +205,7 @@ public partial class App : Application
         SessionEnding += (_, _) =>
         {
             _endingSession = true;
+            _menuBar?.ReleaseAppBar();
             _dock?.Shutdown(restoreTaskbar: !(_settings?.HideNativeTaskbar ?? false));
         };
 
@@ -144,12 +213,20 @@ public partial class App : Application
         _settings = _store.Load();
         if (!_settings.PinnedInitialized)
         {
-            // Primeira execução: importa os fixados atuais da barra de tarefas.
-            _settings.Pinned = PinnedTaskbarReader.Read();
+            // Primeira execução: importa os fixados atuais da barra de tarefas, na ordem real (Taskband).
+            _settings.Pinned = PinnedTaskbarReader.Read(warn: Log.Write);
             _settings.PinnedInitialized = true;
         }
         else
         {
+            if (_settings.PendingStorePinMerge)
+            {
+                // Migração v5 (uma vez só): fixados da Store que faltam entram no fim, sem reordenar.
+                var fromBar = PinnedTaskbarReader.ReadTaskband(out string? problem);
+                int added = fromBar is null ? 0 : PinnedMigration.AppendMissingStorePins(_settings.Pinned, fromBar);
+                Log.Write(fromBar is null ? "Migração v5: Taskband ilegível (" + problem + ")." : $"Migração v5: {added} fixados da Store acrescentados.");
+                _settings.PendingStorePinMerge = false;
+            }
             // Atalhos .lnk: mantém o nome localizado em dia (ex.: "Explorador de Arquivos").
             foreach (var p in _settings.Pinned.Where(p => p.LaunchPath.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && File.Exists(p.LaunchPath)))
                 p.Name = PinnedTaskbarReader.DisplayName(p.LaunchPath);
@@ -159,6 +236,7 @@ public partial class App : Application
 
         _dock = new DockWindow(_settings, _store);
         _dock.Start();
+        if (_settings.ShowMenuBar) SetMenuBar(true);
 
         var settings = _settings;
         var store = _store;
@@ -170,6 +248,13 @@ public partial class App : Application
                 store.Save(settings);
             }),
             new TrayToggle("Ocultar o Dock automaticamente", () => _dock.AutoHide, v => _dock.AutoHide = v),
+            new TrayToggle("Mostrar a barra de menu", () => _menuBar != null, v =>
+            {
+                settings.ShowMenuBar = v;
+                store.Save(settings);
+                SetMenuBar(v);
+            }),
+            new TrayToggle("Dock segue o mouse entre telas", () => _dock.FollowMouseAcrossScreens, v => _dock.FollowMouseAcrossScreens = v),
             new TrayToggle("Esconder a barra do Windows", () => _dock.NativeTaskbarHidden, v => _dock.NativeTaskbarHidden = v),
             new TrayToggle("Iniciar com o Windows", () => settings.StartWithWindows, v =>
             {
@@ -208,8 +293,33 @@ public partial class App : Application
         }
     }
 
+    /// <summary>Cria ou fecha a barra de menu na hora. Fechar libera a faixa do topo (AppBar).</summary>
+    private void SetMenuBar(bool on)
+    {
+        if (on && _menuBar == null)
+        {
+            try
+            {
+                _menuBar = new MenuBarWindow(reserveAppBar: true);
+                _menuBar.Start();
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Falha ao abrir a barra de menu: " + ex);
+                _menuBar?.Shutdown();
+                _menuBar = null;
+            }
+        }
+        else if (!on && _menuBar != null)
+        {
+            _menuBar.Shutdown();
+            _menuBar = null;
+        }
+    }
+
     private void ExitApp()
     {
+        SetMenuBar(false);
         _dock?.Shutdown();
         _tray?.Dispose();
         Shutdown();
@@ -219,6 +329,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _menuBar?.Shutdown();
         if (!_endingSession) _dock?.Shutdown(); // na sessão terminando já foi feito sem devolver a barra
         _tray?.Dispose();
         _quitWait?.Unregister(null);
@@ -230,6 +341,12 @@ public partial class App : Application
     private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         Log.Write("Erro não tratado: " + e.Exception);
+        if (_menuBar != null && e.Exception.StackTrace?.Contains("MenuBar") == true)
+        {
+            // Erro na barra de menu: fecha só ela (libera a faixa do topo) e o Dock segue.
+            try { _menuBar.Shutdown(); } catch { _menuBar.ReleaseAppBar(); }
+            _menuBar = null;
+        }
         e.Handled = true;
     }
 }

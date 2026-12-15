@@ -31,7 +31,7 @@ public sealed class DockSettings
     public const double MinIconSize = 24;
     public const double MaxIconSize = 128;
 
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
     public const double DefaultIconSize = 42;
 
     public int Version { get; set; } = CurrentVersion;
@@ -70,8 +70,27 @@ public sealed class DockSettings
     /// </summary>
     public bool AutoHide { get; set; } = false;
 
+    /// <summary>
+    /// Com 2 ou mais telas, o Dock vai para a tela em que o mouse encosta na borda de baixo. Padrão
+    /// ligado; não muda a versão das settings (campo novo só com valor padrão).
+    /// </summary>
+    public bool FollowMouseAcrossScreens { get; set; } = true;
+
+    /// <summary>
+    /// Barra de menu estilo macOS no topo do monitor principal (reserva a faixa como app bar).
+    /// Desligada por padrão; não muda a versão das settings.
+    /// </summary>
+    public bool ShowMenuBar { get; set; } = false;
+
     /// <summary>Indica se a lista inicial já foi importada da barra de tarefas.</summary>
     public bool PinnedInitialized { get; set; } = false;
+
+    /// <summary>
+    /// v5: falta acrescentar ao fim os fixados da Store da barra (Taskband). Não é salvo: vale só na
+    /// carga em que a migração aconteceu; quem carrega aplica com PinnedMigration e salva.
+    /// </summary>
+    [JsonIgnore]
+    public bool PendingStorePinMerge { get; set; }
 
     public List<PinnedApp> Pinned { get; set; } = new();
 
@@ -96,6 +115,12 @@ public sealed class DockSettings
             AutoHide = false;
             ReserveScreenSpace = false;
             Version = 4;
+        }
+        if (Version < 5)
+        {
+            // v5: fixados da Store (registro Taskband) entram uma vez só, no fim, sem reordenar.
+            PendingStorePinMerge = PinnedInitialized;
+            Version = 5;
         }
         if (double.IsNaN(IconSize) || IconSize <= 0) IconSize = DefaultIconSize;
         IconSize = Math.Clamp(IconSize, MinIconSize, MaxIconSize);

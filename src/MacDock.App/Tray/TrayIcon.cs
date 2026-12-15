@@ -19,10 +19,7 @@ internal sealed class TrayIcon : IDisposable
         var menu = new Forms.ContextMenuStrip();
 
         var config = new Forms.ToolStripMenuItem("Configurações…");
-        config.Click += (_, _) => System.Windows.MessageBox.Show(
-            "A tela de configurações chega numa próxima versão.\n\n" +
-            $"Por enquanto, use as opções deste menu ou edite:\n{SettingsStore.DefaultPath}\ne reinicie o MacDock.",
-            "MacDock", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+        config.Click += (_, _) => ShowSettings();
         menu.Items.Add(config);
         menu.Items.Add(new Forms.ToolStripSeparator());
 
@@ -53,6 +50,12 @@ internal sealed class TrayIcon : IDisposable
             Visible = true,
         };
     }
+
+    /// <summary>"Configurações…" (também usado pelo menu do logo na barra de menu).</summary>
+    public static void ShowSettings() => System.Windows.MessageBox.Show(
+        "A tela de configurações chega numa próxima versão.\n\n" +
+        $"Por enquanto, use as opções do menu da bandeja ou edite:\n{SettingsStore.DefaultPath}\ne reinicie o MacDock.",
+        "MacDock", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
 
     public void Dispose()
     {

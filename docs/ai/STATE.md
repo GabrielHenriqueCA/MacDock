@@ -141,6 +141,53 @@ Atualizado em 2026-12-13 (rodada 3b: instalador de dois cliques).
 - Rótulos da interface em português aparecem citados com a tradução entre parênteses.
 - Tabela de diagnóstico ganhou `--teste-instalador`.
 
+### Rodada 4a: várias telas (Dock segue o mouse)
+- Lógica pura no Core: `Windows/MonitorLayout.cs` (`ScreenInfo` em pixels físicos com DPI e nome do dispositivo,
+  borda de baixo exposta por coluna, `BottomCenter` com o DPI da própria tela, `Enumerate` via EnumDisplayMonitors)
+  e `Windows/DockScreenSelector.cs` (começa no principal; borda exposta de outra tela por 300 ms troca; tela
+  sumida volta ao principal; `Tick` sem alocação). 17 testes em `MultiMonitorTests` (lado a lado, X negativo,
+  empilhadas, alturas desalinhadas, 100% + 150%, mouse sai antes, tela removida, uma tela).
+- App: `Dock/DockWindow.Screens.cs` (timer de 80 ms só com 2+ telas e a opção ligada; com 1 tela nenhum timer novo;
+  troca com descida e subida de 0,18 s usando o slide do ocultar automático). `PositionOnDockScreen` substitui
+  `PositionOnPrimaryMonitor`; app bar libera a tela anterior; `FullscreenDetector` recebe o monitor do Dock.
+  `CurrentMonitor` e o evento `ScreenChanged` ficam para badges e efeito gênio.
+- Launchpad e seletor posicionados por SetWindowPos em pixels físicos da tela do Dock (antes Left/Top em DIPs do
+  principal). Menus de contexto já seguem o ícone (PlacementTarget).
+- `FollowMouseAcrossScreens` (padrão true) sem mudar a versão das settings; toggle na bandeja; `--teste-monitores`.
+- Verificado (1 tela): 175 testes; `--teste-monitores` loga DISPLAY1 0,0,1920,1080 96 dpi; `--teste-fluidez`
+  178 a 193 fps com 0 a 1 travada (igual às medições anteriores); prints do Launchpad e do seletor no lugar certo.
+- NÃO verificado: troca real entre telas, DPI misto de verdade e app bar em outra tela (a máquina tem um monitor).
+
+### Rodada 4b: fixados da Store (Taskband)
+- Core: `Pinned/TaskbandFavorites.cs` (parser do blob `Taskband\Favorites`, classificação .lnk / AUMID / arquivo,
+  `Diff` e `ApplyDiff` sem duplicar), `Pinned/TaskbandWatcher.cs` (RegNotifyChangeKeyValue, sem polling),
+  `Native/Shell32Pidl.cs`. Primeira execução importa na ordem real da barra; migração v5 acrescenta uma vez só,
+  no fim, os apps da Store que faltavam.
+- App: `Dock/DockWindow.Taskband.cs`. Estava solto: `StartTaskbandWatcher`/`StopTaskbandWatcher` nunca eram
+  chamados; agora sobem junto do observador da pasta (respeitando `SyncTaskbarPins`) e param no `Shutdown`.
+  Pasta e Taskband mudando juntos não duplicam (mesmo LaunchPath ou identidade; os dois debounces rodam no
+  Dispatcher, um depois do outro). Teste novo em `TaskbandFavoritesTests`. Flag `--teste-fixados`.
+- Verificado: `--teste-fixados` leu 2 fixados (.lnk) na ordem da barra.
+- NÃO verificado: fixar e desafixar um app da Store pela barra com o Dock aberto (a máquina não tem app da Store
+  fixado).
+
+### Rodada 4c: barra de menu
+- Core `MenuBar/` (relógio pt-BR, layout, app ativo, regras de rede/volume/bateria) e App `MenuBar/` (vidro,
+  AppBar no topo, itens por evento, diálogos). Detalhes em `src/MacDock.App/MenuBar/README.md`.
+- Estava solto: nada criava a `MenuBarWindow`. Agora: `ShowMenuBar` (padrão false, sem mudar a versão 5),
+  toggle "Mostrar a barra de menu" na bandeja (cria ou fecha na hora), abre na inicialização se ligada, libera a
+  AppBar em `ExitApp`, `OnExit`, `SessionEnding` e erro fatal; erro dentro da barra fecha só a barra.
+  `--teste-menubar` mostra a barra sem reservar a faixa. Esconde em tela cheia (`FullscreenDetector` e
+  `ABN_FULLSCREENAPP`). "Configurações…" do logo chama `TrayIcon.ShowSettings`, a mesma ação da bandeja.
+- Consertos de build da rodada: `FollowMouseAcrossScreens` tinha sumido de `DockSettings` e o toggle da bandeja
+  e `--teste-monitores` tinham sumido do `App.xaml.cs`; `--teste-seletor` usava a assinatura antiga do seletor.
+- Verificado (2026-12-14): build Release sem avisos; 259 testes; `--teste-menubar` com print (barra e menu do
+  logo); `--teste-fluidez` 213 fps, 1 travada; Dock real com a barra: área de trabalho 0,26,1920,1080, janela
+  maximizada começando abaixo da barra; depois do Quit a área voltou a Y=0 e, reaberto o instalado, a barra do
+  Windows ficou como antes (oculta, ABM_GETSTATE=1).
+- NÃO verificado: cliques reais nos menus e nas ações de energia, ligar e desligar pela bandeja com o mouse,
+  barra com DPI acima de 100%, notebook com bateria.
+
 ## Verificado na máquina de desenvolvimento (2026-12-13)
 
 - Build Release sem avisos; `dotnet test`: 91/91.
@@ -165,9 +212,5 @@ cheia, fixar pelo menu Iniciar, arrastar com o Launchpad entre fixados, início 
 
 ## Falta
 
-- Barra de menu em `src/MacDock.App/MenuBar/`.
 - Tela de Configurações.
-- Fixados da Store que não são .lnk (registro Taskband) não são importados nem sincronizados.
-- Ordem real dos fixados importados (blob `Taskband\Favorites`).
-- Vários monitores: hoje só o principal (tela cheia em monitor secundário não esconde o Dock).
 - Badges de notificação, efeito gênio, fixar arrastando.

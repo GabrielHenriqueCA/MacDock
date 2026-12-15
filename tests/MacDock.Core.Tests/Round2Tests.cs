@@ -118,7 +118,7 @@ public class SettingsMigrationTests
         var s = new DockSettings { Version = 3, ReserveScreenSpace = false, AutoHide = true };
         s.Normalize();
         Assert.False(s.AutoHide);
-        Assert.Equal(4, s.Version);
+        Assert.Equal(DockSettings.CurrentVersion, s.Version);
     }
 
     [Theory]

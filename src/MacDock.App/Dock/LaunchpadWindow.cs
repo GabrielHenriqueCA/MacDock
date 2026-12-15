@@ -10,6 +10,7 @@ using System.Windows.Shapes;
 using MacDock.Core.Icons;
 using MacDock.Core.Native;
 using MacDock.Core.Shell;
+using MacDock.Core.Windows;
 
 namespace MacDock.App.Dock;
 
@@ -45,6 +46,7 @@ internal sealed class LaunchpadWindow : Window
     private bool _menuOpen;
     private bool _hiding;
     private int _page;
+    private Size _screenDip = new(1920, 1080); // tamanho da tela onde abriu (DIPs dela)
     private int _pageCount = 1;
     private DateTime _lastWheel;
 
@@ -162,8 +164,8 @@ internal sealed class LaunchpadWindow : Window
     private readonly Grid _scene;       // papel de parede + escurecimento + grade
     private string? _wallpaperKey;
 
-    /// <summary>Foto da tela principal via BitBlt (~10 ms em 1080p), antes de a janela aparecer.</summary>
-    private static BitmapSource? CaptureScreen(int w, int h)
+    /// <summary>Foto da tela (pixels físicos) via BitBlt (~10 ms em 1080p), antes de a janela aparecer.</summary>
+    private static BitmapSource? CaptureScreen(int x, int y, int w, int h)
     {
         IntPtr screen = User32.GetDC(IntPtr.Zero);
         if (screen == IntPtr.Zero) return null;
@@ -172,7 +174,7 @@ internal sealed class LaunchpadWindow : Window
         try
         {
             IntPtr old = Gdi32.SelectObject(mem, bmp);
-            BitBlt(mem, 0, 0, w, h, screen, 0, 0, 0x00CC0020 /* SRCCOPY */);
+            BitBlt(mem, 0, 0, w, h, screen, x, y, 0x00CC0020 /* SRCCOPY */);
             Gdi32.SelectObject(mem, old);
             var src = System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(bmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
             src.Freeze();
@@ -263,23 +265,33 @@ internal sealed class LaunchpadWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     private static extern bool SystemParametersInfoW(uint action, uint param, System.Text.StringBuilder value, uint winIni);
 
-    public async void Open()
+    /// <summary>Abre cobrindo a tela do Dock (<paramref name="screen"/>; sem ela, o monitor principal).</summary>
+    public async void Open(ScreenInfo? screen = null)
     {
-        Left = 0;
-        Top = 0;
-        Width = SystemParameters.PrimaryScreenWidth;
-        Height = SystemParameters.PrimaryScreenHeight;
+        ScreenInfo scr = screen ?? PrimaryScreen();
+        RECT b = scr.Bounds;
+        double scale = scr.Scale;
+        _screenDip = new Size(b.Width / scale, b.Height / scale);
+        // DIPs da tela de destino (o layout das páginas usa Width/Height); a posição real vai em pixels.
+        Left = b.Left / scale;
+        Top = b.Top / scale;
+        Width = _screenDip.Width;
+        Height = _screenDip.Height;
         _hiding = false;
         _search.Text = string.Empty;
         _page = 0;
         RefreshWallpaper();
-        var dpi = VisualTreeHelper.GetDpi(this);
-        _snapshot.Source = CaptureScreen((int)Math.Round(Width * dpi.DpiScaleX), (int)Math.Round(Height * dpi.DpiScaleY));
+        _snapshot.Source = CaptureScreen(b.Left, b.Top, b.Width, b.Height);
 
         // Fica "cloaked" (invisível para o DWM) até o WPF desenhar o primeiro quadro: sem piscar preto.
         IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
         SetCloak(hwnd, true);
+        // Pixels físicos da tela do Dock: com DPIs diferentes, Left/Top em DIPs cairiam no lugar errado.
+        // Antes de mostrar (troca de DPI acontece escondida) e de novo depois (o WPF pode aplicar o
+        // retângulo sugerido do WM_DPICHANGED).
+        User32.SetWindowPos(hwnd, IntPtr.Zero, b.Left, b.Top, b.Width, b.Height, User32.SWP_NOZORDER | User32.SWP_NOACTIVATE);
         Show();
+        User32.SetWindowPos(hwnd, IntPtr.Zero, b.Left, b.Top, b.Width, b.Height, User32.SWP_NOZORDER | User32.SWP_NOACTIVATE);
         Activate();
         _search.Focus();
         AnimateIn();
@@ -327,6 +339,13 @@ internal sealed class LaunchpadWindow : Window
         User32.AddExStyle(new WindowInteropHelper(this).Handle, User32.WS_EX_TOOLWINDOW);
     }
 
+    private static ScreenInfo PrimaryScreen()
+    {
+        var screens = MonitorLayout.Enumerate();
+        int i = MonitorLayout.PrimaryIndex(screens);
+        return i >= 0 ? screens[i] : new ScreenInfo(IntPtr.Zero, "principal", new RECT { Right = 1920, Bottom = 1080 }, new RECT { Right = 1920, Bottom = 1080 }, true, 96);
+    }
+
     private async void RefreshCatalogInBackground()
     {
         try
@@ -365,8 +384,8 @@ internal sealed class LaunchpadWindow : Window
 
     private void BuildPages()
     {
-        double width = Width > 0 && !double.IsNaN(Width) ? Width : SystemParameters.PrimaryScreenWidth;
-        double height = (Height > 0 && !double.IsNaN(Height) ? Height : SystemParameters.PrimaryScreenHeight) - 44 - 30 - 24 - 18 - 70 - 8;
+        double width = Width > 0 && !double.IsNaN(Width) ? Width : _screenDip.Width;
+        double height = (Height > 0 && !double.IsNaN(Height) ? Height : _screenDip.Height) - 44 - 30 - 24 - 18 - 70 - 8;
         double cellW = Math.Min(width * 0.84 / Columns, 180);
         double cellH = height / Rows;
         double icon = Math.Clamp(Math.Min(cellH * 0.62, cellW * 0.62), 48, 96);

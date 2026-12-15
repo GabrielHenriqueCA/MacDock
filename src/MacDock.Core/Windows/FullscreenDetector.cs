@@ -26,7 +26,12 @@ public static class FullscreenDetector
             && window.Right >= monitor.Right && window.Bottom >= monitor.Bottom;
     }
 
-    public static bool IsForegroundFullscreen(uint ownProcessId)
+    /// <summary>Tela cheia no monitor principal (compatibilidade; o Dock usa a sobrecarga com o monitor dele).</summary>
+    public static bool IsForegroundFullscreen(uint ownProcessId) =>
+        IsForegroundFullscreen(ownProcessId, User32.MonitorFromPoint(new POINT { X = 0, Y = 0 }, User32.MONITOR_DEFAULTTOPRIMARY));
+
+    /// <param name="dockMonitor">HMONITOR da tela onde o Dock está; tela cheia em outra tela não conta.</param>
+    public static bool IsForegroundFullscreen(uint ownProcessId, IntPtr dockMonitor)
     {
         IntPtr fg = User32.GetForegroundWindow();
         if (fg == IntPtr.Zero || !User32.IsWindowVisible(fg) || User32.IsIconic(fg)) return false;
@@ -38,9 +43,8 @@ public static class FullscreenDetector
         var mi = new MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<MONITORINFO>() };
         if (!User32.GetMonitorInfoW(mon, ref mi)) return false;
 
-        // Só importa o monitor onde o Dock está (o principal).
-        IntPtr primary = User32.MonitorFromPoint(new POINT { X = 0, Y = 0 }, User32.MONITOR_DEFAULTTOPRIMARY);
-        if (mon != primary) return false;
+        // Só importa o monitor onde o Dock está.
+        if (mon != dockMonitor) return false;
         bool hasCaption = (User32.GetStyle(fg) & User32.WS_CAPTION) == User32.WS_CAPTION;
         return IsFullscreen(wr, mi.rcMonitor, User32.GetClassName(fg), hasCaption, User32.IsZoomed(fg));
     }
