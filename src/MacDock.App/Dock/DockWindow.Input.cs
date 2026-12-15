@@ -52,7 +52,8 @@ public partial class DockWindow
 
         if (_pressItem == null || e.LeftButton != MouseButtonState.Pressed) return;
 
-        if (!_dragging && (p - _pressPoint).Length > DragThreshold && _pressItem.Kind == DockItemKind.Pinned && !_pressItem.Removing)
+        // Fixado: reordena ou remove. App aberto não fixado: arrastar para os fixados fixa (DockWindow.Drop.cs).
+        if (!_dragging && (p - _pressPoint).Length > DragThreshold && _pressItem.Kind is DockItemKind.Pinned or DockItemKind.Running && !_pressItem.Removing)
         {
             _dragging = true;
             _dragItem = _pressItem;
@@ -62,6 +63,7 @@ public partial class DockWindow
         {
             _dragOutside = p.Y < _panelRect.Top - IconSizeDip * 1.4 || p.Y > Root.ActualHeight + IconSizeDip;
             ReorderDuringDrag();
+            UpdateRunningDrag();
         }
     }
 
@@ -162,8 +164,9 @@ public partial class DockWindow
 
         IntPtr fg = User32.GetForegroundWindow();
         var only = windows[0];
-        if (only.Handle == fg && !User32.IsIconic(fg)) WindowActions.Minimize(fg);
-        else WindowActions.Activate(only.Handle);
+        // Com o efeito gênio ligado, minimizar e restaurar pelo Dock animam até o ícone (DockWindow.Genie.cs).
+        if (only.Handle == fg && !User32.IsIconic(fg)) MinimizeFromDock(fg, item);
+        else ActivateFromDock(only.Handle, item);
         _refreshDebounce.Stop();
         _refreshDebounce.Start();
     }
@@ -215,7 +218,7 @@ public partial class DockWindow
     /// <summary>Troca com o fixado vizinho quando o cursor passa do centro dele (pula o Launchpad).</summary>
     private void ReorderDuringDrag()
     {
-        if (_dragItem == null || _dragOutside) return;
+        if (_dragItem == null || _dragOutside || _dragItem.Kind != DockItemKind.Pinned) return;
         int idx = _items.IndexOf(_dragItem);
         if (idx < 0) return;
 
@@ -256,6 +259,18 @@ public partial class DockWindow
         _dragging = false;
         _dragOutside = false;
         _dragItem = null;
+
+        if (item?.Kind == DockItemKind.Running)
+        {
+            // App aberto solto na área dos fixados: fixa na posição (solto fora, nada muda).
+            if (EndRunningDrag(item))
+            {
+                SaveSettings();
+                Refresh();
+            }
+            EnsureAnimating();
+            return;
+        }
 
         if (item?.Pinned != null && outside)
         {
@@ -343,7 +358,7 @@ public partial class DockWindow
             {
                 string title = string.IsNullOrWhiteSpace(w.Title) ? item.DisplayName : w.Title;
                 if (title.Length > 60) title = title[..57] + "…";
-                var mi = CreateMenuItem(title, () => WindowActions.Activate(w.Handle));
+                var mi = CreateMenuItem(title, () => ActivateFromDock(w.Handle, item));
                 mi.IsChecked = w.Handle == fg;
                 menu.Items.Add(mi);
             }
@@ -380,7 +395,7 @@ public partial class DockWindow
         if (windows.Count > 1) menu.Items.Add(CreateMenuItem("Mostrar Todas as Janelas", () => ShowPicker(item, windows)));
         menu.Items.Add(CreateMenuItem("Ocultar", () =>
         {
-            foreach (var w in windows) WindowActions.Minimize(w.Handle);
+            foreach (var w in windows) MinimizeFromDock(w.Handle, item);
         }));
         menu.Items.Add(new Separator());
         menu.Items.Add(CreateMenuItem("Encerrar", () =>

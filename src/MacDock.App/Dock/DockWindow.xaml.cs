@@ -147,6 +147,8 @@ public partial class DockWindow : Window
             }
         }
 
+        InitGenie(); // devolve a animação do Windows se o app caiu no meio de um gênio
+        InitDrop();  // fixar arrastando
         InitScreens();
         PositionOnDockScreen();
         _backdrop.Show();
@@ -216,6 +218,7 @@ public partial class DockWindow : Window
         StopTaskbandWatcher();
         StopBadges();
         StopAnimating();
+        ShutdownGenie(); // devolve a animação de minimizar do Windows
         _appBar?.Remove();
         if (!BenchMode && restoreTaskbar) RestoreNativeTaskbar();
         _launchpad?.Close();

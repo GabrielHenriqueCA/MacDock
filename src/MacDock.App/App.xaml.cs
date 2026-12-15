@@ -143,6 +143,18 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Contains("--teste-genio"))
+        {
+            GenieBench.RunGenie(this);
+            return;
+        }
+
+        if (e.Args.Contains("--teste-soltar"))
+        {
+            GenieBench.RunDrop(this);
+            return;
+        }
+
         if (e.Args.Contains("--teste-launchpad"))
         {
             // Diagnóstico: abre o Launchpad por 6 s e sai (para conferir em print, sem mexer no mouse).
@@ -212,6 +224,7 @@ public partial class App : Application
             Log.Write("Erro fatal: " + args.ExceptionObject);
             _menuBar?.ReleaseAppBar(); // nunca deixar a faixa do topo reservada
             _dock?.RestoreNativeTaskbar(); // nunca deixar a barra do Windows escondida
+            _dock?.RestoreSystemAnimation(); // nem a animação de minimizar desligada (efeito gênio)
         };
         // Windows desligando/reiniciando: mantém a barra nativa oculta para o próximo login já abrir só
         // com o Dock (o estado original continua salvo e volta ao sair pela bandeja).

@@ -98,18 +98,21 @@ public partial class DockWindow
         bool slotsBusy = false;
         foreach (var item in _items)
         {
-            double slotTarget = (_dragging && item == _dragItem && _dragOutside) || item.Removing ? 0 : 1;
+            // Arrastado para fora, ou app aberto sobre os fixados (o espaço aberto lá já é o lugar dele).
+            bool slotLeft = _dragging && item == _dragItem && (_dragOutside || (item.Kind == DockItemKind.Running && _dropPinnedIndex >= 0));
+            double slotTarget = slotLeft || item.Removing ? 0 : 1;
             item.SlotFactor += (slotTarget - item.SlotFactor) * Math.Min(1, dt * 14);
             if (Math.Abs(slotTarget - item.SlotFactor) < 0.003) item.SlotFactor = slotTarget;
             else slotsBusy = true;
         }
 
+        bool gapBusy = UpdateDropGap(dt); // espaço aberto ao arrastar para fixar (DockWindow.Drop.cs)
         FinishRemovals();
         LayoutItems();
 
         bool bouncing = _items.Any(i => i.BounceStart != null);
         bool removing = _items.Any(i => i.Removing);
-        bool busy = _hovering || _dragging || _pressItem != null || _amount != target || _amount > 0 || bouncing || removing || slotsBusy;
+        bool busy = _hovering || _dragging || _pressItem != null || _amount != target || _amount > 0 || bouncing || removing || slotsBusy || gapBusy;
         if (!busy)
         {
             StopAnimating();
@@ -159,13 +162,8 @@ public partial class DockWindow
 
         double icon = IconSizeDip;
         double gap = Gap;
-        var input = new DockLayoutItem[_items.Count];
-        for (int i = 0; i < _items.Count; i++)
-        {
-            var it = _items[i];
-            double w = it.IsSeparator ? SeparatorWidth : icon;
-            input[i] = new DockLayoutItem(w * it.SlotFactor, !it.IsSeparator);
-        }
+        var input = BuildLayoutInput(icon);
+        int gapSlot = DropGapLayoutIndex;
 
         double? cursor = _amount > 0 ? _cursorX : null;
         var layout = DockLayout.Compute(input, width / 2, gap, cursor, _amount, icon, MaxScale);
@@ -192,7 +190,7 @@ public partial class DockWindow
         for (int i = 0; i < _items.Count; i++)
         {
             var item = _items[i];
-            var slot = layout.Slots[i];
+            var slot = layout.Slots[LayoutSlotOf(i, gapSlot)];
             item.LayoutLeft = slot.Left;
             item.LayoutWidth = slot.Width;
             item.LayoutScale = slot.Scale;
