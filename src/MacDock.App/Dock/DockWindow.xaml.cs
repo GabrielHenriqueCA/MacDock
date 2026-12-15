@@ -159,6 +159,7 @@ public partial class DockWindow : Window
 
         _watcher.WindowEvent += OnWindowEvent;
         _watcher.Start();
+        StartBadges(); // DockWindow.Badges.cs, respeita ShowBadges
         _pollTimer.Start();
         if (!BenchMode)
         {
@@ -213,6 +214,7 @@ public partial class DockWindow : Window
         _watcher.Dispose();
         _pinWatcher?.Dispose();
         StopTaskbandWatcher();
+        StopBadges();
         StopAnimating();
         _appBar?.Remove();
         if (!BenchMode && restoreTaskbar) RestoreNativeTaskbar();
@@ -552,6 +554,7 @@ public partial class DockWindow : Window
         }
 
         _items = newItems;
+        SyncBadges(groups);
         UpdateWindowWidth();
         var swLayout = System.Diagnostics.Stopwatch.StartNew();
         LayoutItems();
@@ -648,6 +651,7 @@ public partial class DockWindow : Window
         if (item.Image != null) ItemsLayer.Children.Remove(item.Image);
         if (item.Dot != null) ItemsLayer.Children.Remove(item.Dot);
         if (item.Line != null) ItemsLayer.Children.Remove(item.Line);
+        RemoveBadgeVisual(item);
     }
 
     private void SaveSettings()

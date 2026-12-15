@@ -27,6 +27,9 @@ internal sealed class DockItem
     public Rectangle? Line { get; set; }
     /// <summary>Posição e escala do ícone num só transform (sem passar pelo layout do WPF).</summary>
     public MatrixTransform? Placement { get; set; }
+    /// <summary>Badge de notificação (criado só quando aparece; usa o mesmo Placement do ícone, ver DockWindow.Badges.cs).</summary>
+    public Image? Badge { get; set; }
+    public MacDock.Core.Notifications.BadgeState BadgeShown { get; set; }
 
     // Layout do último quadro (DIPs da janela).
     public double LayoutLeft { get; set; }

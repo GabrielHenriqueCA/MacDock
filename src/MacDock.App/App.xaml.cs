@@ -124,6 +124,13 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Any(a => a.StartsWith("--teste-badges", StringComparison.Ordinal)))
+        {
+            // Diagnóstico: testa as fontes de badge (notificações, atenção, título), grava no log e sai.
+            MacDock.App.Notifications.BadgeDiagnostics.Run(this, e.Args);
+            return;
+        }
+
         if (e.Args.Contains("--teste-fluidez-launchpad"))
         {
             FluidityBench.RunLaunchpad(this);

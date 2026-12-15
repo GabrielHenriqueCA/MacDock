@@ -126,6 +126,55 @@ internal static class IconTiles
         return rtb;
     }
 
+    /// <summary>Margem transparente em volta do badge (para a sombra), em fração da altura.</summary>
+    public const double BadgeMargin = 0.18;
+
+    /// <summary>
+    /// Badge vermelho estilo macOS: pílula com o número (ou círculo sem texto = ponto de atenção).
+    /// Desenhado uma vez por texto e tamanho; quem chama guarda em cache e só escala pelo transform.
+    /// O bitmap tem <see cref="BadgeMargin"/> × altura de margem em volta.
+    /// </summary>
+    public static BitmapSource Badge(string? text, int heightPx)
+    {
+        double h = Math.Max(4, heightPx);
+        double margin = Math.Ceiling(h * BadgeMargin);
+        Geometry? glyphs = null;
+        double w = h;
+        if (!string.IsNullOrEmpty(text))
+        {
+            var face = new Typeface(new FontFamily("Segoe UI Variable Display, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+            var ft = new FormattedText(text, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                face, h * 0.66, Brushes.White, 1.0);
+            glyphs = ft.BuildGeometry(new Point(0, 0));
+            w = Math.Max(h, Math.Ceiling(ft.WidthIncludingTrailingWhitespace + h * 0.62));
+        }
+
+        int pw = (int)Math.Ceiling(w + margin * 2), ph = (int)Math.Ceiling(h + margin * 2);
+        var pill = new Rect(margin, margin, w, h);
+        var dv = new DrawingVisual
+        {
+            Effect = new DropShadowEffect { BlurRadius = h * 0.16, ShadowDepth = h * 0.05, Direction = 270, Opacity = 0.35, Color = Colors.Black },
+        };
+        using (var dc = dv.RenderOpen())
+        {
+            var fill = new LinearGradientBrush(Color.FromRgb(0xFF, 0x52, 0x47), Color.FromRgb(0xE8, 0x2A, 0x20), 90);
+            dc.DrawRoundedRectangle(fill, new Pen(new SolidColorBrush(Color.FromArgb(0x40, 0x80, 0x00, 0x00)), Math.Max(0.6, h / 40)),
+                pill, h / 2, h / 2);
+            if (glyphs != null)
+            {
+                Rect gb = glyphs.Bounds;
+                // Centra pelo desenho real dos algarismos (a caixa da fonte deixa o texto baixo).
+                glyphs.Transform = new TranslateTransform(pill.X + (pill.Width - gb.Width) / 2 - gb.X,
+                                                          pill.Y + (pill.Height - gb.Height) / 2 - gb.Y);
+                dc.DrawGeometry(Brushes.White, null, glyphs);
+            }
+        }
+        var rtb = new RenderTargetBitmap(pw, ph, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(dv);
+        rtb.Freeze();
+        return rtb;
+    }
+
     public static BitmapSource ToBitmapSource(IconBitmap bmp)
     {
         var src = BitmapSource.Create(bmp.Width, bmp.Height, 96, 96, PixelFormats.Pbgra32, null, bmp.Pixels, bmp.Width * 4);
