@@ -50,8 +50,10 @@ native-taskbar.json
 # Configurações de usuário do MacDock (as do projeto .NET ficam em *.json dentro de src/)
 /settings.json
 **/MacDock/settings.json
-# Worktrees locais de agentes
+# Pastas locais do editor
+.peba/
 .peba-worktrees/
+docs/ai/
 # Segredos e certificados
 *.pfx
 *.snk

@@ -7,7 +7,7 @@ namespace MacDock.Core.Tests;
 public class MenuBarClockTests
 {
     [Fact]
-    public void Formato_igual_ao_do_pedido()
+    public void Formata_data_e_hora_curtas_em_pt_BR()
     {
         Assert.Equal("seg. 14 de dez. 10:42", MenuBarClock.Format(new DateTime(2026, 12, 14, 10, 42, 37)));
     }

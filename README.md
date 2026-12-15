@@ -211,8 +211,7 @@ To spend less CPU on animations, set `MaxFps` (e.g. 120).
   `%APPDATA%\MacDock\native-taskbar.json` and restored when you quit, when you turn the option off in the
   tray, or on the next launch if the app crashed.
 
-The full audit (secrets, personal data, scripts and code) is in
-[docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md) (in Portuguese).
+See [SECURITY.md](SECURITY.md) for the security design and how to report a vulnerability.
 
 ## How it works
 
@@ -270,8 +269,8 @@ installer/                 Install-MacDock.ps1 and Uninstall-MacDock.ps1
 scripts/                   native taskbar backup and restore (see docs/scripts.md)
 build/Package.ps1          builds dist/MacDock-Setup-<version>-win-x64.exe and the zip
 build/Make-Icons.ps1       renders the logo PNGs, the .ico and the README images
-docs/                      security audit, scripts, README images
-docs/ai/STATE.md           current state and open items
+docs/                      scripts notes, README images
+SECURITY.md                security policy and design
 ```
 
 ## Build from source
@@ -339,7 +338,7 @@ It isn't supported. MacDock was built and tested only on Windows 11 x64.
 <details>
 <summary><strong>Is it safe?</strong></summary>
 
-The code is open and was audited ([docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md)). MacDock doesn't ask
+The code is open ([SECURITY.md](SECURITY.md)). MacDock doesn't ask
 for admin rights, writes to the registry only under `HKCU`, doesn't touch the network and injects nothing
 into Explorer.
 
@@ -375,7 +374,7 @@ lowers the CPU those animations use.
 
 Issues and pull requests are welcome. Before opening a PR, run `dotnet test MacDock.sln -c Release`.
 The pure logic lives in `MacDock.Core` with tests in `tests/MacDock.Core.Tests`; changes there should come
-with a test. Project state and open items are in [docs/ai/STATE.md](docs/ai/STATE.md) (in Portuguese).
+with a test. See the [Roadmap](#roadmap) for what is planned, and open an issue to discuss bigger changes first.
 
 ## License
 
