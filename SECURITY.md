@@ -26,6 +26,14 @@ soon as possible, and the fix will be credited to you if you wish.
 - **The Windows taskbar state is saved and restored.** The original state is stored in
   `%APPDATA%\MacDock\native-taskbar.json` and restored when you quit, when you turn the option off, and on
   the next launch if the app crashed.
+- **The minimize animation is saved and restored.** With the genie effect on, the Windows minimize animation
+  is turned off only while each genie plays (`SPI_SETANIMATION`, without writing to the user profile). The
+  original value is stored in `%APPDATA%\MacDock\min-animation.json` and restored right after the genie, when
+  you quit, when you turn the effect off, after a fatal error, and on the next launch if the app crashed. Only
+  `0` and `1` are accepted from that file.
+- **Badges keep only app names and counts.** Notification badges read which app each notification belongs to
+  and how many there are. The notification text and window titles are never stored, and the log only gets app
+  names and numbers (window titles are compared by hash, not saved).
 - **Saved state is validated.** The taskbar state file is user-editable, so only the valid
   `ABM_SETSTATE` bits (auto-hide and always-on-top) are applied; a corrupted file falls back to defaults.
   Dock settings are deserialized into fixed types (no polymorphic deserialization), migrated by version

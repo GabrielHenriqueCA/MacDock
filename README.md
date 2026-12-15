@@ -56,12 +56,14 @@
 | 🪟 | **Window picker** | Clicking an app with 2 or more windows shows live thumbnails (DwmRegisterThumbnail) above its icon. With 1 window, it focuses it, or minimizes it if it was already active. A closed app launches and its icon bounces. |
 | 🧊 | **Glass** | Background drawn with Windows.UI.Composition and rounded clipping. The blur follows the Windows **Transparency effects** setting; with it off, the Dock uses translucent glass without blur. |
 | 📋 | **macOS-style menus** | Right-click: the app's windows (✓ on the front one), Opções › (Options: Keep in Dock, Show in Explorer), Nova Janela (New Window), Mostrar Todas as Janelas (Show All Windows), Ocultar (Hide), Encerrar (Quit). |
-| 📌 | **Pin sync** | Pinning an app to the taskbar from the Start menu adds it to the Dock; unpinning removes it. Drag to reorder pinned apps; drag one out of the Dock to remove it. Drop an `.exe`, `.lnk`, `.url` or folder from Explorer (or an open app's icon) among the pinned apps to pin it there; this only changes the Dock, never the Windows taskbar, even with pin sync on. |
+| 📌 | **Pin sync** | Pinning an app to the taskbar from the Start menu adds it to the Dock; unpinning removes it. Drag to reorder pinned apps; drag one out of the Dock to remove it. Drop an `.exe`, `.lnk`, `.url` or folder from Explorer (or an open app's icon) among the pinned apps to pin it there: while you drag, the icons part to open a gap where it will land. Dropping over the running apps or the Trash doesn't pin. This only changes the Dock, never the Windows taskbar, even with pin sync on. |
 | 🛍️ | **Store pins** | On first run the Dock imports your taskbar pins in the taskbar's real order (registry `Taskband\Favorites`), including Store apps that have no `.lnk` file. Pinning or unpinning a Store app on the taskbar later is synced too, without duplicates. |
 | 🍎 | **Menu bar** | Optional macOS-style bar at the top of the primary monitor: logo menu (Sobre o MacDock, Configurações…, Bloquear, Suspender…, Reiniciar…, Desligar…), the front app's name with Nova Janela (New Window), Ocultar (Hide) and Encerrar (Quit), plus network, volume, battery and clock. It reserves its strip, so maximized windows stop below it, and it hides in full screen. Honest limit: it can't show the File/Edit menus of other apps (Windows has no reliable public API for that). Off by default; tray toggle: Mostrar a barra de menu (Show the menu bar). |
 | 🎬 | **Full screen** | A video, F11 page or game in full screen on the Dock's monitor hides the Dock, and it comes back as soon as you leave. Maximized windows (with a title bar) don't count. |
 | 🖥️ | **Multiple monitors** | One Dock, like on macOS: it starts on the primary monitor and moves to another one when you push the mouse against that monitor's bottom edge for about 300 ms (only where no other monitor sits below). Unplugging its monitor sends it back to the primary. Tray toggle: Dock segue o mouse entre telas (Dock follows the mouse across screens). |
 | ⬇️ | **Auto-hide** | Optional, from the tray: the Dock slides down when a window covers it and comes back from the bottom edge of the screen. |
+| 🔴 | **Notification badges** | A red number or dot on the icon, like macOS. The count comes from three sources, and the highest one wins (they are not added up). **Windows notifications:** reads the toasts waiting in the Notification Center per app (`UserNotificationListener`). It works without a store package, but it needs Windows to allow notification access (the first run may show the Windows prompt; if access is denied, this source stays off). Without a package Windows doesn't deliver the change event, so MacDock re-reads when a toast window appears or the focus changes, plus a check every 30 s. **Attention request:** when an app flashes its taskbar button, the icon gets a dot (ignored if that window is already in front). **Window title:** a count in the title, like `(3) App`, `Inbox (12)` or `App (3)`; other patterns such as `Windows 11 (64 bits)` or `File (1).txt` are ignored. Above 99 it shows `99+`. It goes away when you focus the app (dot and notifications), when the notifications are dismissed, or when the title count changes or disappears. Only apps that are in the Dock get badges. Turn it off in Configurações (Efeitos) or with `ShowBadges`. |
+| 🧞 | **Genie effect** | Minimizing an app from the Dock (clicking its active window, or Ocultar / Hide) makes the window flow into its icon, and restoring it from the Dock plays the reverse. Minimizing with the window's own button keeps the normal Windows animation. While a genie plays, MacDock turns off the Windows minimize animation (so you don't get both) and puts it back right after; the original value is saved in `%APPDATA%\MacDock\min-animation.json` and restored on quit, after a crash, and when you turn the effect off. A window minimized with the window button has no saved image, so it restores with the Windows animation. Turn it off in Configurações (Efeitos) or with `GenieEffect`. |
 
 Uniform icons: every icon becomes a squircle of the same size. Icons that are already a square block are
 cropped to that shape; the rest sit on a rounded plate with a soft shadow.
@@ -177,6 +179,7 @@ Log: `%APPDATA%\MacDock\macdock.log`.
 | `MacDock.exe --teste-menubar` | shows the menu bar for 8 s without reserving the top strip (`MACDOCK_MB_SECONDS` changes the time; `MACDOCK_MB_DEMO=logo\|app\|confirmar` opens a menu or a confirmation preview that cancels itself) |
 | `MacDock.exe --teste-seletor` | shows the window picker for the app with the most windows for 5 s |
 | `MacDock.exe --teste-launchpad` | opens the Launchpad for 6 s |
+| `MacDock.exe --teste-badges` | tests each badge source and exits, using only windows of its own: reads the Notification Center (access, how many notifications per app, and whether the change event exists), makes a test window flash and waits for the Windows signal, and opens a child test window that changes its title to `(3) ...` and `Caixa de entrada (12) ...` to check the title count. It then lists the apps that have a badge right now and logs which sources work without a package. Only app names and numbers are logged. `MACDOCK_BADGE_DEMO=1` also opens a test Dock with fake badges (7, dot, 99+, 1) for `MACDOCK_BADGE_SECONDS` seconds (default 8); `MACDOCK_BADGE_TOGGLE=1` turns `ShowBadges` off and on during the demo without saving |
 | `MacDock.exe --teste-config` | opens the Settings window for 8 s on an in-memory copy of the settings and exits; nothing is applied or saved (`MACDOCK_CFG_SECONDS`, `MACDOCK_CFG_SECTION=dock\|efeitos\|sistema\|sobre\|confirmar`, `MACDOCK_CFG_LIGHT=1`, `MACDOCK_CFG_SHOTS=folder` saves a PNG of each section) |
 | `MacDock.exe --teste-instalador` | shows the install dialog with the logo and exits without installing anything |
 | `MacDock.exe --teste-fluidez` | test Dock with a simulated cursor; logs fps, hitches and CPU |
@@ -319,7 +322,9 @@ Every push to `master` and every pull request runs [`ci.yml`](.github/workflows/
 - [x] Menu bar (optional, off by default)
 - [x] Import Store pins that aren't `.lnk` files (Taskband registry)
 - [x] Keep the real order of imported pins (`Taskband\Favorites`)
-- [ ] Notification badges, genie effect and drag to pin
+- [x] Notification badges, genie effect and drag to pin
+
+Everything planned is done. Have an idea? [Open an issue](https://github.com/GabrielHenriqueCA/MacDock/issues) and tell me about it.
 
 ## FAQ
 
@@ -363,6 +368,23 @@ yourself from source.
 In the tray, uncheck **Esconder a barra do Windows** (Hide the Windows taskbar) or click
 **Sair do MacDock** (Quit MacDock). Uninstalling also restores it. If something goes wrong, follow the steps
 under [Uninstall](#uninstall).
+
+</details>
+
+<details>
+<summary><strong>Does MacDock change Windows settings?</strong></summary>
+
+Two, and both are put back:
+
+- **The taskbar.** With `HideNativeTaskbar` on, MacDock sets the Windows taskbar to auto-hide and keeps it
+  hidden. The original state is saved in `%APPDATA%\MacDock\native-taskbar.json` and restored when you quit,
+  when you turn the option off in the tray, and on the next launch if the app crashed.
+- **The minimize animation.** Only while the genie effect is on, and only during each genie, MacDock turns
+  off the Windows minimize animation (`SPI_SETANIMATION`, nothing is written to your profile). The original
+  value is saved in `%APPDATA%\MacDock\min-animation.json` and restored right after the genie, when you quit,
+  when you turn the effect off, and on the next launch if the app crashed.
+
+Uninstalling closes MacDock first, so both go back to how they were.
 
 </details>
 
