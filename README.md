@@ -56,7 +56,7 @@
 | 🪟 | **Window picker** | Clicking an app with 2 or more windows shows live thumbnails (DwmRegisterThumbnail) above its icon. With 1 window, it focuses it, or minimizes it if it was already active. A closed app launches and its icon bounces. |
 | 🧊 | **Glass** | Background drawn with Windows.UI.Composition and rounded clipping. The blur follows the Windows **Transparency effects** setting; with it off, the Dock uses translucent glass without blur. |
 | 📋 | **macOS-style menus** | Right-click: the app's windows (✓ on the front one), Opções › (Options: Keep in Dock, Show in Explorer), Nova Janela (New Window), Mostrar Todas as Janelas (Show All Windows), Ocultar (Hide), Encerrar (Quit). |
-| 📌 | **Pin sync** | Pinning an app to the taskbar from the Start menu adds it to the Dock; unpinning removes it. Drag to reorder pinned apps; drag one out of the Dock to remove it. |
+| 📌 | **Pin sync** | Pinning an app to the taskbar from the Start menu adds it to the Dock; unpinning removes it. Drag to reorder pinned apps; drag one out of the Dock to remove it. Drop an `.exe`, `.lnk`, `.url` or folder from Explorer (or an open app's icon) among the pinned apps to pin it there; this only changes the Dock, never the Windows taskbar, even with pin sync on. |
 | 🛍️ | **Store pins** | On first run the Dock imports your taskbar pins in the taskbar's real order (registry `Taskband\Favorites`), including Store apps that have no `.lnk` file. Pinning or unpinning a Store app on the taskbar later is synced too, without duplicates. |
 | 🍎 | **Menu bar** | Optional macOS-style bar at the top of the primary monitor: logo menu (Sobre o MacDock, Configurações…, Bloquear, Suspender…, Reiniciar…, Desligar…), the front app's name with Nova Janela (New Window), Ocultar (Hide) and Encerrar (Quit), plus network, volume, battery and clock. It reserves its strip, so maximized windows stop below it, and it hides in full screen. Honest limit: it can't show the File/Edit menus of other apps (Windows has no reliable public API for that). Off by default; tray toggle: Mostrar a barra de menu (Show the menu bar). |
 | 🎬 | **Full screen** | A video, F11 page or game in full screen on the Dock's monitor hides the Dock, and it comes back as soon as you leave. Maximized windows (with a title bar) don't count. |
@@ -134,7 +134,7 @@ and log) and `%LOCALAPPDATA%\MacDock` (icon cache).
 
 ## Settings
 
-The most used options are in the tray icon menu. Everything else lives in `%APPDATA%\MacDock\settings.json`.
+Open **Configurações…** (Settings) from the tray icon or from the menu bar logo. The window has four sections (Dock, Efeitos, Sistema, Sobre), applies every change immediately and saves it to `%APPDATA%\MacDock\settings.json`. **Restaurar padrões** (Restore defaults) resets every option and keeps your pinned apps. The most used toggles are also in the tray icon menu.
 
 <details>
 <summary><strong>Full settings.json reference</strong></summary>
@@ -153,6 +153,8 @@ The most used options are in the tray icon menu. Everything else lives in `%APPD
 | `AutoHide` | false | slide down when a window covers the Dock, come back from the edge (also in the tray) |
 | `FollowMouseAcrossScreens` | true | with 2 or more monitors, move the Dock to the monitor whose bottom edge the mouse pushes (also in the tray) |
 | `ShowMenuBar` | false | show the macOS-style menu bar at the top of the primary monitor (also in the tray) |
+| `ShowBadges` | true | show notification count badges on Dock icons |
+| `GenieEffect` | true | genie animation when minimizing a window to the Dock |
 | `Pinned` | | list of pinned apps |
 
 Internal fields you don't need to edit: `Version` (file format version, migrated automatically) and
@@ -175,9 +177,12 @@ Log: `%APPDATA%\MacDock\macdock.log`.
 | `MacDock.exe --teste-menubar` | shows the menu bar for 8 s without reserving the top strip (`MACDOCK_MB_SECONDS` changes the time; `MACDOCK_MB_DEMO=logo\|app\|confirmar` opens a menu or a confirmation preview that cancels itself) |
 | `MacDock.exe --teste-seletor` | shows the window picker for the app with the most windows for 5 s |
 | `MacDock.exe --teste-launchpad` | opens the Launchpad for 6 s |
+| `MacDock.exe --teste-config` | opens the Settings window for 8 s on an in-memory copy of the settings and exits; nothing is applied or saved (`MACDOCK_CFG_SECONDS`, `MACDOCK_CFG_SECTION=dock\|efeitos\|sistema\|sobre\|confirmar`, `MACDOCK_CFG_LIGHT=1`, `MACDOCK_CFG_SHOTS=folder` saves a PNG of each section) |
 | `MacDock.exe --teste-instalador` | shows the install dialog with the logo and exits without installing anything |
 | `MacDock.exe --teste-fluidez` | test Dock with a simulated cursor; logs fps, hitches and CPU |
 | `MacDock.exe --teste-fluidez-launchpad` | flips Launchpad pages and measures |
+| `MacDock.exe --teste-genio` | minimizes a test window of its own with the genie effect, restores it, logs duration, fps and the system minimize animation before and after, then exits |
+| `MacDock.exe --teste-soltar` | test Dock that simulates drag to pin at fixed positions and logs the insertion indexes |
 
 The `--teste-*` flags and `--listar-apps` never install anything.
 
@@ -310,7 +315,7 @@ Every push to `master` and every pull request runs [`ci.yml`](.github/workflows/
 - [x] Sync with Start menu pins
 - [x] Double-click installer and uninstall from Settings > Apps
 - [x] Multiple monitors (the Dock follows the mouse to another monitor's bottom edge)
-- [ ] Settings window
+- [x] Settings window
 - [x] Menu bar (optional, off by default)
 - [x] Import Store pins that aren't `.lnk` files (Taskband registry)
 - [x] Keep the real order of imported pins (`Taskband\Favorites`)
