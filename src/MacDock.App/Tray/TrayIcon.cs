@@ -1,4 +1,3 @@
-using MacDock.Core.Settings;
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
 
@@ -23,6 +22,7 @@ internal sealed class TrayIcon : IDisposable
         menu.Items.Add(config);
         menu.Items.Add(new Forms.ToolStripSeparator());
 
+        var items = new List<(Forms.ToolStripMenuItem Item, TrayToggle Toggle)>();
         foreach (var t in toggles)
         {
             var item = new Forms.ToolStripMenuItem(t.Label) { Checked = t.Get() };
@@ -30,9 +30,16 @@ internal sealed class TrayIcon : IDisposable
             {
                 t.Set(!t.Get());
                 item.Checked = t.Get();
+                Settings.SettingsWindow.RefreshOpen(); // a tela de Configurações acompanha
             };
             menu.Items.Add(item);
+            items.Add((item, t));
         }
+        // A tela de Configurações também muda estas opções: relê ao abrir o menu.
+        menu.Opening += (_, _) =>
+        {
+            foreach (var (item, t) in items) item.Checked = t.Get();
+        };
 
         menu.Items.Add(new Forms.ToolStripSeparator());
         var uninstall = new Forms.ToolStripMenuItem("Desinstalar o MacDock");
@@ -51,11 +58,11 @@ internal sealed class TrayIcon : IDisposable
         };
     }
 
+    /// <summary>Abre a tela de Configurações; definido pelo App depois de montar o Dock.</summary>
+    public static Action? OpenSettings { get; set; }
+
     /// <summary>"Configurações…" (também usado pelo menu do logo na barra de menu).</summary>
-    public static void ShowSettings() => System.Windows.MessageBox.Show(
-        "A tela de configurações chega numa próxima versão.\n\n" +
-        $"Por enquanto, use as opções do menu da bandeja ou edite:\n{SettingsStore.DefaultPath}\ne reinicie o MacDock.",
-        "MacDock", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+    public static void ShowSettings() => OpenSettings?.Invoke();
 
     public void Dispose()
     {

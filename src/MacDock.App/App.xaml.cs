@@ -44,6 +44,12 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Contains("--teste-config"))
+        {
+            Settings.ConfigPreview.Run(this);
+            return;
+        }
+
         if (e.Args.Contains("--teste-monitores"))
         {
             // Diagnóstico: grava no log as telas (pixels físicos, área de trabalho, DPI) e sai.
@@ -263,6 +269,10 @@ public partial class App : Application
                 ApplyStartWithWindows();
             }),
         }, ExitApp, Installer.LaunchUninstaller);
+
+        // "Configurações…" da bandeja e do menu do logo abrem a mesma janela (única).
+        var settingsHost = new Settings.SettingsHost(settings, store, _dock, SetMenuBar, ApplyStartWithWindows);
+        TrayIcon.OpenSettings = () => Settings.SettingsWindow.ShowSingle(settingsHost);
 
         Log.Write($"MacDock iniciado. Fixados: {_settings.Pinned.Count}. Configurações: {_store.FilePath}");
 

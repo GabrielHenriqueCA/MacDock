@@ -199,7 +199,7 @@ internal static class Installer
         key.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
     }
 
-    private static string Version
+    internal static string Version
     {
         get
         {

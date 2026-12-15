@@ -82,6 +82,12 @@ public sealed class DockSettings
     /// </summary>
     public bool ShowMenuBar { get; set; } = false;
 
+    /// <summary>Mostra o contador de notificações sobre o ícone. Campo novo só com valor padrão.</summary>
+    public bool ShowBadges { get; set; } = true;
+
+    /// <summary>Animação de "gênio" ao minimizar uma janela para o Dock. Campo novo só com valor padrão.</summary>
+    public bool GenieEffect { get; set; } = true;
+
     /// <summary>Indica se a lista inicial já foi importada da barra de tarefas.</summary>
     public bool PinnedInitialized { get; set; } = false;
 
